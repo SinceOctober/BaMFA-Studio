@@ -9,17 +9,24 @@ from model import (starter,tutorial,process,flow,variable,stock_key,flow_key,var
                    warnings_for,prior_means,summary,predictive_summary,fingerprint,run_isolated,
                    MAX_PROCESSES,MAX_FLOWS,MAX_VARIABLES,TIMEOUT_SECONDS)
 from visualisation import dot_graph,sankey
+from project_io import (build_project_archive, load_project_file, safe_filename,
+                        posterior_draws_csv_gz, predictive_draws_csv_gz,
+                        APP_VERSION, MAX_ARCHIVE_BYTES)
 
 st.set_page_config(page_title='BaMFA Studio',layout='wide')
 
 
-def install(d):
+def install(d, project_name=None, result=None):
     st.session_state.base=copy.deepcopy(d)
     st.session_state.revision=st.session_state.get('revision',0)+1
     st.session_state.bank={stock_key(int(k)):copy.deepcopy(v) for k,v in d['stocks'].items()}
     st.session_state.bank.update({flow_key(f['source'],f['target']):{k:f[k] for k in ('mu','sigma','observed','tau')} for f in d['flows']})
+    st.session_state.project_name=(project_name or st.session_state.get('project_name') or 'Untitled BaMFA project')
     st.session_state.pop('input_signature',None)
-    st.session_state.pop('result',None)
+    if result is None:
+        st.session_state.pop('result',None)
+    else:
+        st.session_state.result=result
 
 
 def clean(x):
@@ -33,7 +40,7 @@ def numeric_editor(k):
 if 'base' not in st.session_state: install(starter())
 base=st.session_state.base; rev=st.session_state.revision
 st.title('BaMFA Studio')
-st.caption('v0.2.0 · Development prototype')
+st.caption(f'v{APP_VERSION} · Development prototype')
 st.markdown('[BaMFAHub](https://bamfahub.github.io/) · [User guide](https://bamfahub.github.io/user-guide/) · [Wang et al. (2024)](https://doi.org/10.1111/jiec.13550)')
 a,b,c=st.columns([3,1,1])
 a.write('Build a material system, specify inputs, and examine Bayesian estimates.')
@@ -116,14 +123,38 @@ with st.sidebar:
             new=copy.deepcopy(d); new['processes']=[p for p in ps if p['id']!=pid]; new['flows']=[f for f in fs if pid not in (f['source'],f['target'])]; new['stocks'].pop(str(pid),None)
             if not new['flows']: st.error('Keep at least one flow. Add another connection before removing this process.')
             else: change(new)
-    st.divider(); st.subheader('Save or open a model')
-    st.download_button('Download model JSON',json.dumps(d,indent=2,allow_nan=False) if m is not None else '', 'bamfa-model.json','application/json',use_container_width=True,disabled=m is None)
-    uploaded=st.file_uploader('Open model JSON',type=['json'])
-    if st.button('Load file',disabled=uploaded is None,use_container_width=True):
+    st.divider(); st.subheader('Save or open a project')
+    project_name=st.text_input('Project name',st.session_state.project_name,key=f'project_name{rev}',max_chars=120)
+    st.session_state.project_name=project_name
+    current_result=st.session_state.get('result')
+    result_to_save=current_result if current_result and current_result.get('fingerprint')==fingerprint(d) else None
+    if m is not None:
         try:
-            if uploaded.size>250000: raise ValueError('Model file exceeds 250 kB.')
-            new=json.loads(uploaded.getvalue()); design(new); change(new)
-        except (ValueError,KeyError,TypeError,AttributeError,OverflowError) as exc: st.error(f'Invalid model file: {exc}')
+            project_bytes=build_project_archive(d,project_name,result_to_save)
+            st.download_button('Download project (.bamfa)',project_bytes,safe_filename(project_name),
+                               'application/zip',use_container_width=True,
+                               help='Includes the model and, when current, posterior samples, predictive checks and diagnostics.')
+            if result_to_save is not None:
+                st.caption('This project file includes the current posterior results.')
+            elif current_result is not None:
+                st.caption('Previous results are stale and will not be included. Rerun the model to save updated results.')
+            else:
+                st.caption('Saves the model structure and inputs. You do not need to run sampling first.')
+            st.download_button('Download model JSON',json.dumps(d,indent=2,allow_nan=False),
+                               safe_filename(project_name,'.json'),'application/json',use_container_width=True)
+        except (ValueError,KeyError,TypeError,OverflowError) as exc:
+            st.error(f'Project cannot be saved: {exc}')
+    else:
+        st.warning('Correct the model input errors before saving the project.')
+    uploaded=st.file_uploader('Open a project (.bamfa) or v0.2 model (.json)',type=['bamfa','json'],key=f'project_upload{rev}')
+    if st.button('Load project',disabled=uploaded is None,use_container_width=True):
+        try:
+            if uploaded.size>MAX_ARCHIVE_BYTES: raise ValueError('The uploaded file exceeds the 100 MB limit.')
+            new,meta=load_project_file(uploaded.getvalue(),uploaded.name)
+            install(new,project_name=meta.get('project_name'),result=meta.get('result'))
+            st.rerun()
+        except (ValueError,KeyError,TypeError,AttributeError,OverflowError) as exc:
+            st.error(f'Could not open project: {exc}')
 
 with head:
     st.subheader('Material system')
@@ -167,7 +198,7 @@ if r and (m is None or r['fingerprint']!=fingerprint(d)):
 elif r:
     res=r['res']; samples=res['samples']; sm=summary(samples); unit=d['unit']; settings=r['settings']
     st.subheader('Results'); st.caption(f'Completed run: {settings[0]} chains, {settings[1]} draws and {settings[2]} tuning iterations per chain.')
-    diag=pd.DataFrame(res['diagnostics'],columns=['R-hat','ESS bulk','ESS tail'],index=m['keys']); div=int(res['divergences'])
+    diag=pd.DataFrame(res['diagnostics'],columns=['R-hat','ESS bulk','ESS tail'],index=m['keys']); div=int(np.asarray(res['divergences']).reshape(-1)[0])
     if div or not np.isfinite(diag.to_numpy()).all() or (diag['R-hat']>=1.01).any() or (diag[['ESS bulk','ESS tail']]<100).any().any():
         st.warning('Sampling diagnostics need review before interpreting these estimates.')
     tabs=st.tabs(['Posterior Sankey','Posterior estimates','Predictive checks','Sampling diagnostics'])
@@ -183,6 +214,7 @@ elif r:
         st.dataframe(pd.DataFrame(rows,columns=['Process',f'Inflow ({unit})',f'Outflow ({unit})',f'Stock change ({unit})',f'Balance residual ({unit})']),hide_index=True,use_container_width=True)
     with tabs[1]:
         table=pd.DataFrame(sm,columns=['Mean','SD','95% HDI lower','95% HDI upper'],index=m['keys']); st.dataframe(table,use_container_width=True); st.download_button('Download posterior summary',table.to_csv(),'posterior-summary.csv','text/csv')
+        st.download_button('Download posterior draws (.csv.gz)',posterior_draws_csv_gz(d,r),'posterior-draws.csv.gz','application/gzip',help='Contains chain and draw identifiers and every model variable.')
         key=st.selectbox('Variable',m['keys']); i=m['keys'].index(key); v=samples[:,i]; mu,sd=m['mu'][i],m['sigma'][i]; isstock=i<m['ns']; lower=min(mu-4*sd,v.min()) if isstock else 0.; upper=max(mu+4*sd,v.max()); x=np.linspace(lower,upper,400)
         density=norm.pdf(x,mu,sd) if isstock else truncnorm.pdf(x,-mu/sd,np.inf,loc=mu,scale=sd)
         fig=go.Figure(go.Histogram(x=v,histnorm='probability density',name='Posterior',marker_color='#376D9D',opacity=.65)); fig.add_scatter(x=x,y=density,name='Prior',line=dict(color='#677786')); fig.add_vrect(x0=sm[i,2],x1=sm[i,3],fillcolor='#003E74',opacity=.08,line_width=0,annotation_text='95% HDI'); obs=st.session_state.bank[key]['observed']
@@ -190,15 +222,19 @@ elif r:
         fig.update_layout(xaxis_title=f'Quantity ({unit})',yaxis_title='Density',bargap=.03); st.plotly_chart(fig,use_container_width=True,key='density')
     with tabs[2]:
         pp=pd.DataFrame(predictive_summary(res['rep'],m['Y']),columns=['Target','95% predictive HDI lower','95% predictive HDI upper','Bayesian p-value'],index=m['labels']); st.dataframe(pp,use_container_width=True); st.download_button('Download predictive checks',pp.to_csv(),'predictive-checks.csv','text/csv')
+        st.download_button('Download posterior predictive draws (.csv.gz)',predictive_draws_csv_gz(d,r),'posterior-predictive-draws.csv.gz','application/gzip')
         st.latex(r'\mathit{pval}_i=P(Y_i^{\mathrm{rep}}\geq Y_i\mid\boldsymbol Y)')
         st.write('Values below 0.05 or above 0.95 suggest potential inconsistencies (Wang et al., 2024, Equation 18).')
         bi=np.flatnonzero(np.asarray(m['kinds'])=='balance')
         if len(bi):
-            residual=samples@m['X'][bi].T; st.write('Posterior mass balance residuals (without predictive noise)'); st.dataframe(pd.DataFrame(summary(residual),columns=['Mean','SD','95% HDI lower','95% HDI upper'],index=[m['labels'][j] for j in bi]),use_container_width=True)
+            residual=samples@m['X'][bi].T; residual_table=pd.DataFrame(summary(residual),columns=['Mean','SD','95% HDI lower','95% HDI upper'],index=[m['labels'][j] for j in bi]); st.write('Posterior mass balance residuals (without predictive noise)'); st.dataframe(residual_table,use_container_width=True); st.download_button('Download mass balance residuals',residual_table.to_csv(),'mass-balance-residuals.csv','text/csv')
     with tabs[3]:
         st.write(f'Divergent transitions: **{div}**'); st.dataframe(diag,use_container_width=True)
         i=m['keys'].index(st.selectbox('Trace variable',m['keys'])); fig=go.Figure()
         for j,v in enumerate(res['chain_samples'][:,:,i]): fig.add_scatter(y=v,mode='lines',name=f'Chain {j+1}',line=dict(width=1))
         fig.update_layout(xaxis_title='Draw',yaxis_title=unit); st.plotly_chart(fig,use_container_width=True,key='trace')
         with st.expander('Design matrix and data'):
-            st.dataframe(pd.DataFrame(m['X'],columns=m['keys'],index=m['labels']),use_container_width=True); st.dataframe(pd.DataFrame({'Target':m['Y'],'Noise SD':m['tau']},index=m['labels']),use_container_width=True)
+            matrix=pd.DataFrame(m['X'],columns=m['keys'],index=m['labels']); obs=pd.DataFrame({'Target':m['Y'],'Noise SD':m['tau'],'Row type':m['kinds']},index=m['labels'])
+            st.dataframe(matrix,use_container_width=True); st.download_button('Download design matrix',matrix.to_csv(),'design-matrix.csv','text/csv')
+            st.dataframe(obs,use_container_width=True); st.download_button('Download observations and balance targets',obs.to_csv(),'model-observations.csv','text/csv')
+        st.download_button('Download sampling diagnostics',diag.to_csv(),'sampling-diagnostics.csv','text/csv')

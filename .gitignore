@@ -5,3 +5,7 @@ __pycache__/
 .DS_Store
 .streamlit/secrets.toml
 results/
+*.bamfa
+!examples/*.bamfa
+*.npz
+*.csv.gz

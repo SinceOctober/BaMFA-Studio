@@ -1,10 +1,12 @@
 """Numerical and structural checks; optional 10-draw sampling test."""
 import argparse
 import copy
+import gzip
 import numpy as np
 from scipy.special import ndtr
-from model import (starter,tutorial,design,process,flow,variable,prior_means,validate_settings,run_isolated,hdi,MAX_PROCESSES,MAX_FLOWS)
+from model import (starter,tutorial,design,process,flow,variable,prior_means,validate_settings,run_isolated,hdi,fingerprint,MAX_PROCESSES,MAX_FLOWS)
 from visualisation import dot_graph,sankey
+from project_io import build_project_archive, load_project_archive, load_project_file, safe_filename, predictive_draws_csv_gz
 
 
 def reference(d,n=20000):
@@ -56,7 +58,41 @@ def main(smoke=False):
     try: validate_settings(2001,500,2)
     except ValueError: pass
     else: raise AssertionError('Sampling limit not enforced')
-    print('Structural, input, Sankey, and numerical reference checks passed.')
+
+    # Versioned project archive round-trip, with and without saved results.
+    model_only = build_project_archive(d, 'First BaMFA model', None)
+    loaded_model, loaded_meta = load_project_archive(model_only)
+    assert fingerprint(loaded_model) == fingerprint(d)
+    assert loaded_meta['results_included'] is False and loaded_meta['result'] is None
+    legacy_model, legacy_meta = load_project_file(__import__('json').dumps(d).encode(), 'legacy-model.json')
+    assert fingerprint(legacy_model) == fingerprint(d) and legacy_meta['app_version'] == '0.2.0'
+
+    fake_chains = s[:20].reshape(2,10,-1)
+    fake_rep = np.tile(m['Y'], (20,1))
+    fake_result = {'fingerprint':fingerprint(d), 'settings':(2,10,10), 'res':{
+        'samples':fake_chains.reshape(-1,fake_chains.shape[-1]),
+        'chain_samples':fake_chains, 'rep':fake_rep,
+        'diagnostics':np.ones((len(m['keys']),3)), 'divergences':np.array(0)}}
+    with_results = build_project_archive(d, 'First BaMFA model', fake_result)
+    loaded_model, loaded_meta = load_project_archive(with_results)
+    assert loaded_meta['results_included'] is True
+    restored = loaded_meta['result']
+    np.testing.assert_allclose(restored['res']['samples'], fake_result['res']['samples'])
+    np.testing.assert_allclose(restored['res']['rep'], fake_result['res']['rep'])
+    assert restored['settings'] == (2,10,10)
+    assert safe_filename('First BaMFA model') == 'First-BaMFA-model.bamfa'
+    with gzip.GzipFile(fileobj=__import__('io').BytesIO(predictive_draws_csv_gz(d, restored))) as stream:
+        assert b'chain,draw' in stream.read()[:100]
+    stale = dict(fake_result, fingerprint='not-the-current-model')
+    stale_archive = build_project_archive(d, 'Stale result test', stale)
+    _, stale_meta = load_project_archive(stale_archive)
+    assert stale_meta['results_included'] is False
+    example_path = __import__('pathlib').Path(__file__).with_name('examples') / 'First-BaMFA-model.bamfa'
+    if example_path.exists():
+        example_model, example_meta = load_project_file(example_path.read_bytes(), example_path.name)
+        assert len(example_model['processes']) == 4 and not example_meta['results_included']
+
+    print('Structural, input, Sankey, numerical reference, and project persistence checks passed.')
     print('Tutorial posterior reference means:',np.round(s.mean(0),2))
     if smoke:
         for config in (a,d,n):
