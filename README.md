@@ -4,7 +4,7 @@ A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio 
 
 ## Development status
 
-**v0.3.0 | Development prototype**
+**v0.3.0 Development prototype**
 
 Build a directed material system, specify prior distributions and observations, select mass balance conditions, run Bayesian inference with PyMC, and inspect posterior estimates, predictive checks, diagnostics, and Sankey diagrams.
 
