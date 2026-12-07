@@ -8,7 +8,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - name: Install Graphviz system package
@@ -19,8 +19,18 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-      - name: Run dependency-free Schema v2 tests
+          cache-dependency-path: |
+            requirements.txt
+            requirements-import.txt
+      - name: Install model and importer dependencies
+        run: python -m pip install -r requirements.txt -r requirements-import.txt
+      - name: Check required backends
+        run: |
+          python -m pip check
+          python -c "import openpyxl, pymc; print(pymc.__version__)"
+      - name: Run Schema v2, importer and PyMC tests
+        env:
+          BAMFA_REQUIRE_PYMC: "1"
         run: python -m unittest discover -s tests -v
-      - run: python -m pip install -r requirements.txt
       - run: python -m py_compile app.py model.py visualisation.py project_io.py checks.py core/*.py tests/*.py
       - run: python checks.py --smoke --ui
