@@ -80,6 +80,8 @@ class ModelProfile:
     topology_rule: TopologyRule
     ratio_likelihood_enabled: bool
     notes: tuple[str, ...] = ()
+    # Notebook execution default, distinct from supported hierarchical rules.
+    reference_noise_mode: str | None = None
 
 
 NATIVE_BAMFA = ModelProfile(
@@ -147,12 +149,14 @@ ALUMINIUM_WANG_ARCHIVE = ModelProfile(
     topology_rule=TopologyRule(
         mass_balance_scope="all_child_processes",
         aggregate_observation_policy="expand_to_atomic_variables",
-        ratio_topology_policy="does_not_create_variables",
+        ratio_topology_policy="legacy_expand_candidates",
         preserve_zero_balance_rows=True,
         overlapping_groups=True,
     ),
     ratio_likelihood_enabled=False,
+    reference_noise_mode="fixed",
     notes=(
+        "The original notebook uses fixed noise; hierarchical noise is an alternative.",
         "The original notebook defaults to ratio_likelihood_enabled=False; the ratio arrays are still constructed.",
         "Direct non-zero observations seed prior parameters before explicit prior rows overwrite them.",
         "The zero-flow prior adjustment is 0.01 in the supplied original source snapshot.",
@@ -174,6 +178,7 @@ ALUMINIUM_ELEMENTTRACKER_ARCHIVE = ModelProfile(
     balance_noise=ALUMINIUM_WANG_ARCHIVE.balance_noise,
     topology_rule=ALUMINIUM_WANG_ARCHIVE.topology_rule,
     ratio_likelihood_enabled=True,
+    reference_noise_mode="fixed",
     notes=("This profile differs from the original notebook profile in the default ratio likelihood switch.",),
 )
 
@@ -218,12 +223,14 @@ WOOD_ELEMENTTRACKER_ARCHIVE = ModelProfile(
     topology_rule=TopologyRule(
         mass_balance_scope="all_child_processes",
         aggregate_observation_policy="expand_to_atomic_variables",
-        ratio_topology_policy="does_not_create_variables",
+        ratio_topology_policy="legacy_expand_candidates",
         preserve_zero_balance_rows=True,
         overlapping_groups=True,
     ),
     ratio_likelihood_enabled=True,
+    reference_noise_mode="fixed",
     notes=(
+        "The supplied notebook uses fixed noise; hierarchical noise is an alternative.",
         "The default flow location is the mean of eligible child-to-child flow prior quantities; fallback is 1.0 if invalid or non-positive.",
         "The default stock location is zero; no observation-seeded prior is used.",
         "An input priorvar is interpreted as a variance and overrides the rule-derived variance.",

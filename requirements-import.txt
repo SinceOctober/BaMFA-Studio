@@ -1,0 +1,2 @@
+# Optional Excel importer dependency for D05A
+openpyxl==3.1.5
