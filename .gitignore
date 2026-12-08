@@ -12,4 +12,3 @@ results/
 
 # Keep the source-code results package tracked; runtime results/ remain ignored.
 !core/results/
-!core/results/**
