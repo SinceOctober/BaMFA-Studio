@@ -240,6 +240,64 @@ WOOD_ELEMENTTRACKER_ARCHIVE = ModelProfile(
 )
 
 
+CONSTRUCTION_AGGREGATES_2019 = ModelProfile(
+    id="construction-aggregates-england-2019",
+    version="1.0.0",
+    name="Construction Aggregates — England 2019",
+    description="Archived profile reconstructed from the active England 2019 Construction Aggregates notebook and preprocessing code.",
+    provenance_status="source_snapshot",
+    prior_rule=PriorRule(
+        default_stock_location=1000.0,
+        default_flow_location=1000.0,
+        default_variance_multiplier=10.0,
+        explicit_variance_multiplier=4.0,
+        minimum_variance=0.01,
+        explicit_location_transform="identity",
+        observation_seeded=False,
+        zero_flow_location=0.1,
+        zero_flow_variance=0.01,
+        missing_quantity_policy="error",
+        priorvar_is_variance=False,
+        aggregate_prior_policy="notebook_parent_allocation_then_child_override",
+    ),
+    likelihood_rule=LikelihoodRule(
+        stock_observation="normal",
+        flow_observation="truncated_normal",
+        ratio_observation="normal",
+        physical_constraint="normal",
+        flow_lower_bound=0.0,
+    ),
+    observation_noise=NoiseRule(
+        mode="fixed", relative_sd=0.1, minimum_sd=0.3,
+        distribution="fixed", scope="fixed",
+    ),
+    ratio_noise=NoiseRule(
+        mode="fixed", relative_sd=0.3, minimum_sd=0.01,
+        distribution="fixed", scope="fixed",
+    ),
+    balance_noise=NoiseRule(
+        mode="fixed", fixed_sd=300.0, distribution="fixed", scope="fixed",
+    ),
+    topology_rule=TopologyRule(
+        mass_balance_scope="selected_processes",
+        aggregate_observation_policy="expand_to_atomic_variables",
+        ratio_topology_policy="legacy_expand_candidates",
+        preserve_zero_balance_rows=True,
+        overlapping_groups=True,
+    ),
+    ratio_likelihood_enabled=True,
+    reference_noise_mode="fixed",
+    notes=(
+        "The active runaggregatemodel.ipynb notebook uses scale=1.0 and fixed observation noise.",
+        "The call to prior.definepriors is commented out; the active prior rules are the inline notebook allocation loops.",
+        "Parent stock and flow priors are distributed over child variables; child-level priors overwrite those allocations.",
+        "The notebook selects mass balances only for child process numbers 2 through 41.",
+        "The main inference notebook does not read Aggregate_Other_Flow_Simple_V8.txt; it is retained as auxiliary source data only.",
+        "The hierarchical option uses InverseGamma(alpha=4, beta=3 times nominal SD) for stock, flow and ratio observation noise; balance SD remains fixed.",
+    ),
+)
+
+
 WOOD_ARCHIVED_PRIOR = ModelProfile(
     id="wood-archived-prior",
     version="1.0.0",
@@ -284,6 +342,7 @@ _PROFILES = {
         ALUMINIUM_ELEMENTTRACKER_ARCHIVE,
         WOOD_ELEMENTTRACKER_ARCHIVE,
         WOOD_ARCHIVED_PRIOR,
+        CONSTRUCTION_AGGREGATES_2019,
     )
 }
 
