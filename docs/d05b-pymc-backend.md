@@ -80,3 +80,22 @@ Version-specific API references checked: [PyMC 5.6.1 Model](https://www.pymc.io/
 Use human-readable names and source references in the future interface; keep variable/row IDs for exports and diagnostics. Present a compact validation summary before sampling, with expandable source-specific errors and separate input, run and result states. Show Fixed SD versus Estimated SD explicitly, keep optional advanced settings collapsed, and never label conditional locations as posterior predictions. No GUI changes occur in D05B.
 
 After the runtime gates: compare independent original and new implementations at matched parameter points, perform matched MCMC comparisons with diagnostics and Monte Carlo error, verify Construction and the published Wood profile, then implement posterior predictive checks, result exports, v0.3 project migration and the new GUI. BaMEFA requires its own scientific compiler.
+
+
+## Lightweight CI policy (v0.4 revision)
+
+The default CI suite validates model construction, physical-coordinate factor
+log densities, transformed densities and Jacobians. It does not execute NUTS.
+
+The synthetic sampler execution smoke is opt-in:
+
+```bash
+BAMFA_REQUIRE_PYMC=1 \
+BAMFA_RUN_SAMPLER_SMOKE=1 \
+python -m unittest discover -s tests -p 'test_pymc_backend.py' -v
+```
+
+A sampler smoke checks that the backend can execute a tiny synthetic run. It
+does not establish convergence and is not part of D06 scientific equivalence.
+The application retains `sample_model()` for an explicit user-requested
+inference run.

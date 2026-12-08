@@ -102,7 +102,9 @@ class ActualPyMCBackendTests(unittest.TestCase):
         self.assertEqual(f['domain','ratio_domain'],-math.inf)
 
     def test_transformed_model_and_short_nuts_smoke(self):
-        # A fixed-noise, linear model is sufficient for an execution smoke test.
+        if os.environ.get('BAMFA_RUN_SAMPLER_SMOKE') != '1':
+            self.skipTest('Opt-in only: set BAMFA_RUN_SAMPLER_SMOKE=1 to execute NUTS.')
+        # A fixed-noise, linear synthetic model is sufficient for an API smoke test.
         b=build_pymc_model(example(ratios=False,hierarchical=False))
         self.assertTrue(math.isfinite(float(b.model.compile_logp()(b.model.initial_point()))))
         cfg=SamplingConfig('smoke',chains=1,draws_per_chain=10,tune_per_chain=10,cores=1,seed=13,max_treedepth=6)
