@@ -106,7 +106,7 @@ def main(smoke=False):
 def ui_check():
     from streamlit.testing.v1 import AppTest
     from pathlib import Path
-    app=AppTest.from_file(str(Path(__file__).with_name('app.py'))).run(timeout=30)
+    app=AppTest.from_file(str(Path(__file__).with_name('legacy_app.py'))).run(timeout=30)
     assert not app.exception, [str(e) for e in app.exception]
     next(b for b in app.button if b.label=='Load tutorial').click().run(timeout=30)
     assert not app.exception, [str(e) for e in app.exception]
@@ -117,7 +117,15 @@ def ui_check():
     next(b for b in app.button if b.label=='New system').click().run(timeout=30)
     assert not app.exception, [str(e) for e in app.exception]
     assert len(app.session_state['base']['processes'])==2
-    print('Interface startup and system editor checks passed.')
+    print('Legacy interface startup and system editor checks passed.')
+    native=AppTest.from_file(str(Path(__file__).with_name('app.py'))).run(timeout=30)
+    assert not native.exception, [str(e) for e in native.exception]
+    assert len(native.session_state['v2_project'].processes)==2
+    native.radio(key='workspace_page').set_value('Validation').run(timeout=30)
+    next(b for b in native.button if b.label=='Validate for inference').click().run(timeout=30)
+    assert not native.exception, [str(e) for e in native.exception]
+    assert native.session_state['v2_validation'][1] is not None
+    print('Native interface startup and deterministic validation passed.')
 
 
 if __name__=='__main__':

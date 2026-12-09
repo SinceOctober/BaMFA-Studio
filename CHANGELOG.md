@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 - 2026-12-09
+
+- Introduced the native Schema v2 workspace with dynamic material-system editing, aggregate and ratio observations, fixed and hierarchical noise, deterministic validation, and reference case imports.
+- Added safe versioned project archives, multiple historical runs, stale-result status and v0.2/v0.3 migration.
+- Added explicit, bounded interactive inference, posterior summaries, diagnostics, predictive checks, mass balance residuals and posterior flow diagrams.
+- Added adjustable text size, readable generated process and flow identifiers, disconnected-node guidance and local macOS launch/test scripts.
+- Fixed singleton result coordinates and retained the legacy interface.
+- Removed automatic MCMC from routine tests and CI. Full published-case posterior reproduction is outside this release scope.
+
 ## v0.3.0 - 2026-12-06
 
 - Added a versioned `.bamfa` project archive.

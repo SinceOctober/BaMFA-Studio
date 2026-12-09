@@ -9,3 +9,6 @@ results/
 !examples/*.bamfa
 *.npz
 *.csv.gz
+
+# Keep the source-code results package tracked; runtime results/ remain ignored.
+!core/results/

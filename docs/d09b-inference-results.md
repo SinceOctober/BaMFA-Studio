@@ -1,0 +1,19 @@
+# D09B — Explicit inference and historical results
+
+The native workspace now includes an Inference page and complete result inspection. The scientific compiler and PyMC factor definitions are unchanged. The new `core/inference.py` orchestrates a single subprocess only on explicit user submission. It uses the same Python executable, one sampler worker and a five-minute subprocess timeout. Limit: 80 latent quantities, 300 enabled likelihood rows, 1–4 chains, 10–1,000 tuning and retained iterations per chain, maximum tree depth 4–12. These conservative product limits were chosen to keep the interactive app responsive for small research/tutorial systems. Larger reference models remain available for deterministic import, model inspection and validation; the full published datasets exceed the interactive cap. No cloud job scheduler, background progress counter or in-app cancel button is claimed. A timed-out or failed run leaves the previous workspace unchanged. Successful results remain in session until downloaded as a `.bamfa` file.
+
+## Statistical interpretation
+
+- `theta` is the posterior quantity array, indexed by stable variable IDs. Normal stock changes can be signed; mass flows are non-negative. Explicit fixed flows enter the Sankey without a posterior draw.
+- Conditional likelihood locations (`predicted_rows`) are not predictive observations. For enabled observation and ratio rows, the implementation simulates one actual replication per retained sample, from the compiled Normal or lower-zero Truncated Normal likelihood, using the matching `row_sd`. The predictive RNG seed is recorded independently. The ratio quotient is evaluated by the existing backend, not redefined here. The displayed 95% predictive interval uses equal-tail quantiles, not HDI.
+- Balance residuals are the sampled balance expression minus its target; they exclude additional predictive noise. The summary reports mean, 2.5%/97.5% quantiles and RMSE. Ratio and balance row IDs are preserved. Historical results lacking residuals are labelled unavailable.
+- Posterior quantity summary uses ArviZ 95% HDIs. R-hat, ESS, MCSE and sampler statistics are diagnostic evidence, not automatic proof of convergence. Unavailable data are distinct from zero. Old migrated aggregate divergence counts are labelled as historical; no per-draw stats are reconstructed.
+- Sankey widths are posterior mean flows, not an imposed balance solution. The immutable run metadata records process labels, endpoints, fixed flows, units and accounting period. For old current runs without this snapshot the matching model can be used; for stale runs without it the network is withheld.
+
+## Persistence and safety
+
+`assemble_run` verifies variable coordinate order, complete chain/draw shape and prior support; checks row coordinate order and conditional scales; writes an immutable result bundle; verifies it can reopen; attaches a unique run manifest and reopens the complete archive before installing the new project state. Historical payloads are retained byte-for-byte. No pickle. The existing D08 archive checks and size limits still apply. A singleton-coordinate bug in the old result serializer was corrected: array coordinates retain their shape, and previously flattened singleton coordinates can be safely reconstructed only for a known singleton shape.
+
+## Tests
+
+Synthetic posterior arrays test assembly, predictive generation, balance residuals, stale history, singleton coordinates and worker entrypoint. Worker calls and timeouts are mocked in automated tests. No MCMC runs by default. The actual PyMC NUTS subprocess must be tested explicitly on a tiny native starter model in a supported environment before declaring the new inference workflow fully accepted. Do not run a full reference-case posterior comparison for this purpose.
