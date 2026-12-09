@@ -71,7 +71,7 @@ Parent processes, aggregate observations, ratio likelihoods, uncertain observati
 
 ## Development roadmap
 
-- Import and validate published BaMFA input files.
+- Import and validate BaMFA input files.
 - Support parent processes, aggregate observations, and ratio data.
 - Evaluate the interface with the published case studies.
 - Expand model validation and performance testing before increasing the supported system size.
