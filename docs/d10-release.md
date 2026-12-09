@@ -1,6 +1,6 @@
 # D10 — Release candidate and acceptance checklist
 
-The candidate version is `0.4.0-rc.1` (`core/version.py`). The default `app.py` executes the native workspace; `app_v2.py` remains usable; `legacy_app.py` preserves v0.3. No live release or repository push is performed by the patch. Do not tag a stable release until the relevant gates pass.
+The stable version target is `0.4.0` (`core/version.py`); the accepted deterministic RC1 baseline is commit `78a507d1297694241a99ed017ece3dc904a7f2bf`. The default `app.py` executes the native workspace; `app_v2.py` remains usable; `legacy_app.py` preserves v0.3. The RC1 commit was pushed and passed Tests #19. Final stable-version tests, actual worker/browser acceptance and source permissions must be recorded before publication. Do not tag a stable release until the relevant gates pass.
 
 ## Local acceptance (Python 3.11)
 
@@ -32,10 +32,10 @@ For the new inference subprocess execution gate, perform **one explicitly reques
 3. Review and merge `develop/v0.4` into `main` using a pull request (do not force-push, delete old tags, or overwrite main's independent edits). Confirm CI on the merge commit. Tag `v0.4.0` on that commit and create the GitHub Release using the changelog and limitations. Keep v0.3 available.
 4. Verify the published app is the native entrypoint and the legacy path is still accessible. A release can be tested without keeping a Codespace running.
 
-Regenerate model-only native example (no sampler):
+Re-save the existing model-only native example with the current version (no sampler; preserves project identity and scientific fingerprint):
 
 ```bash
-.venv/bin/python -c "from pathlib import Path; from core.editor import new_project,save_edited_project; Path('examples/Starter-v0.4.bamfa').write_bytes(save_edited_project(new_project('Starter material system','t','One year')))"
+.venv/bin/python -c "from pathlib import Path; from core.project_archive import load_project_archive; from core.editor import save_edited_project; p=Path('examples/Starter-v0.4.bamfa'); a=load_project_archive(p.read_bytes()); p.write_bytes(save_edited_project(a.project))"
 ```
 
 ## Known exclusions

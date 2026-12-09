@@ -1,4 +1,4 @@
-# BaMFA Studio v0.4 — User guide
+# BaMFA Studio v0.4.0 — User guide
 
 ## Getting started
 

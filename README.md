@@ -2,7 +2,7 @@
 
 A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project created and maintained by **Zongtai Shen**. It is being developed as a graphical companion to published BaMFA implementations and may be integrated with BaMFAHub after validation.
 
-## v0.4 release candidate
+## v0.4.0
 
 The native Schema v2 workspace separates material-system structure, prior and likelihood specification, deterministic validation, optional Bayesian inference and historical results. The v0.3 interface is preserved in `legacy_app.py`.
 
@@ -59,7 +59,7 @@ Equivalent standard tests: `BAMFA_REQUIRE_PYMC=1 python -m unittest discover -s 
 
 ## Licence and attribution
 
-See [LICENSE](LICENSE) for the software licence. Published case-study code and data have their own source attribution and terms; consult the case importer documents. This independent interface is not a claim of endorsement by the original model authors.
+See [LICENSE](LICENSE) for the software licence. Published case-study code and data have their own source attribution and terms; see [third-party notices](THIRD_PARTY_NOTICES.md), [fixture provenance](tests/fixtures/README.md) and the case importer documents. This independent interface is not a claim of endorsement by the original model authors.
 
 ## Method and documentation
 
