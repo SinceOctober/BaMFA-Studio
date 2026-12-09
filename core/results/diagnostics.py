@@ -47,14 +47,19 @@ def diagnostic_summary(idata, *, max_treedepth: int | None = None) -> tuple[pd.D
         if "energy" in sample_stats:
             bfmi = _bfmi_by_chain(np.asarray(sample_stats["energy"].values))
 
+    def finite_extreme(name, method):
+        if name not in summary or not summary[name].notna().any(): return None
+        result = float(getattr(summary[name], method)())
+        return result if np.isfinite(result) else None
+
     metrics: dict[str, object] = {
         "divergence_count": divergence_count,
         "tree_depth_hit_count": tree_depth_hit_count,
         "max_treedepth": max_treedepth,
         "bfmi_by_chain": bfmi,
         "min_bfmi": min((value for value in bfmi if value is not None), default=None),
-        "max_r_hat": float(summary["r_hat"].max()) if "r_hat" in summary and summary["r_hat"].notna().any() else None,
-        "min_ess_bulk": float(summary["ess_bulk"].min()) if "ess_bulk" in summary and summary["ess_bulk"].notna().any() else None,
-        "min_ess_tail": float(summary["ess_tail"].min()) if "ess_tail" in summary and summary["ess_tail"].notna().any() else None,
+        "max_r_hat": finite_extreme("r_hat", "max"),
+        "min_ess_bulk": finite_extreme("ess_bulk", "min"),
+        "min_ess_tail": finite_extreme("ess_tail", "min"),
     }
     return table, metrics

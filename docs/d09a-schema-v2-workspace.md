@@ -1,5 +1,7 @@
 # D09A — Schema v2 workspace preview
 
+Historical implementation record. D09B/D10 supersede preview launch and sampling restrictions; see [native inference](d09b-inference-results.md) and [release checks](d10-release.md).
+
 Base: `25572c1` (user-confirmed D08C integration). This patch is additive: the
 current `app.py`, v0.3 project reader, compiler, case profiles and inference
 backend are unchanged. `app_v2.py` is a separate preview entrypoint. Do not

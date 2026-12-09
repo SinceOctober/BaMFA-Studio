@@ -167,7 +167,7 @@ def save_result_bundle(
             "coords": {
                 coord_name: {
                     "dims": list(coord.dims),
-                    "values": json_safe(np.asarray(coord.values)),
+                    "values": json_safe(np.asarray(coord.values).tolist()),
                 }
                 for coord_name, coord in dataset.coords.items()
             },
@@ -264,6 +264,9 @@ def load_result_bundle(
                 if not isinstance(dims, list) or any(dim not in dimensions for dim in dims):
                     raise ValueError(f"Coordinate {group_name}.{coord_name} references an unknown dimension.")
                 expected_shape = tuple(dimensions[dim] for dim in dims)
+                if values.ndim == 0 and expected_shape and all(size == 1 for size in expected_shape):
+                    # Older v0.4 development bundles flattened singleton coordinates.
+                    values = values.reshape(expected_shape)
                 if tuple(values.shape) != expected_shape:
                     raise ValueError(f"Coordinate shape mismatch for {group_name}.{coord_name}.")
                 coords[coord_name] = (dims, values)

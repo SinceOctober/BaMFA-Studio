@@ -1,10 +1,9 @@
-"""BaMFA Studio Schema v2 preview (D09A). No automatic sampling."""
+"""BaMFA Studio native workspace. No automatic sampling."""
 from dataclasses import replace
 import re
 
 import pandas as pd
 import streamlit as st
-from graphviz import Digraph, escape
 
 from core import editor as ed
 from core import schema as s
@@ -13,12 +12,15 @@ from core.migration import open_project_file
 from core.legacy_import import AL_FILES
 from core.project_archive import MAX_ARCHIVE_BYTES
 from core.validation import validate_project
+from core.version import VERSION
+from core.display_labels import workspace_labels, process_label, network_graph
+from core.workspace_ui import display_preferences, inference_page, results_page
 
-st.set_page_config(page_title='BaMFA Studio · v0.4 preview', layout='wide')
+st.set_page_config(page_title='BaMFA Studio', layout='wide')
 
 
 def install(project, archive=None):
-    if project.model_kind != s.ModelKind.BAMFA: raise ValueError('This preview supports mass-only BaMFA.')
+    if project.model_kind != s.ModelKind.BAMFA: raise ValueError('This version supports mass-only BaMFA.')
     st.session_state['v2_project'] = refresh_result_status(project)
     st.session_state['v2_archive'] = archive
     st.session_state['v2_revision'] = st.session_state.get('v2_revision',0)+1
@@ -55,23 +57,29 @@ rev=st.session_state.v2_revision
 native=p.model_kind==s.ModelKind.BAMFA and p.profile_id=='native-bamfa' and not p.source_records and not p.prior_evidence
 proc={x.id:x.name for x in p.processes}
 variables={v.id:v for v in p.variables}
+process_alias, variable_alias = workspace_labels(p)
+
+def plabel(id):
+    return process_label(id,proc,process_alias)
 priors={x.variable_id:x for x in p.resolved_parameters.priors} if p.resolved_parameters else {}
 noises={x.id:x for x in p.resolved_parameters.noise_specifications} if p.resolved_parameters else {}
 
 def vlabel(id):
     v=variables[id]
-    if v.role==s.VariableRole.FLOW: return f'{id} · {proc.get(v.source_process_id,v.source_process_id)} → {proc.get(v.target_process_id,v.target_process_id)}'
-    return f'{id} · Δ stock: {proc.get(v.process_id,v.process_id)}'
+    if v.role==s.VariableRole.FLOW: return f'{variable_alias[id]} · {plabel(v.source_process_id)} → {plabel(v.target_process_id)}'
+    return f'{variable_alias[id]} · Δ stock: {plabel(v.process_id)}'
 
 st.title('BaMFA Studio')
-st.caption('v0.4 development preview · Schema v2 · D09A')
+st.caption(f'v{VERSION} · Schema v2')
 with st.sidebar:
     st.header('Workspace')
-    page=st.radio('Page',['Project','Material system','Data & priors','Validation','Results history'],index=1,key='workspace_page',label_visibility='collapsed')
+    page=st.radio('Page',['Project','Material system','Data & priors','Validation','Inference','Results history'],index=1,key='workspace_page',label_visibility='collapsed')
     st.divider()
     st.caption(p.name)
     st.caption(f'{p.profile_id} · {p.period} · {p.unit_system}')
     st.caption('Save a project download before replacing it or closing the browser.')
+    with st.expander('Display settings'):
+        font_px=display_preferences()
 
 if page=='Project':
     st.subheader('Project files')
@@ -113,22 +121,25 @@ elif page=='Material system':
     st.subheader('Material system')
     a,b,c,d=st.columns(4)
     a.metric('Processes',len(p.processes)); b.metric('Flows',sum(v.role==s.VariableRole.FLOW for v in p.variables)); c.metric('Latent quantities',sum(v.status==s.VariableStatus.LATENT for v in p.variables)); d.metric('Groups',len(p.process_groups))
-    selected=st.multiselect('Network processes',list(proc),default=list(proc),format_func=lambda x:f'{x} · {proc[x]}',key=f'network-{rev}')
+    selected=st.multiselect('Network processes',list(proc),default=list(proc),format_func=plabel,key=f'network-{rev}')
     show_zero=st.checkbox('Include structural-zero flows',value=False)
-    dot=Digraph(graph_attr={'rankdir':'LR','bgcolor':'transparent'},node_attr={'shape':'box','style':'rounded'})
-    for id in selected: dot.node(id,label=escape(f'{id}\n{proc[id]}'))
-    for v in p.variables:
-        if v.role==s.VariableRole.FLOW and v.source_process_id in selected and v.target_process_id in selected and (show_zero or v.status!=s.VariableStatus.STRUCTURAL_ZERO):
-            dot.edge(v.source_process_id,v.target_process_id,label=escape(v.id),style='dashed' if v.status!=s.VariableStatus.LATENT else 'solid')
-    st.graphviz_chart(dot,use_container_width=True)
-    st.dataframe(pd.DataFrame([{'ID':x.id,'Name':x.name} for x in p.processes]),hide_index=True,use_container_width=True)
-    st.dataframe(pd.DataFrame([{'ID':v.id,'Quantity':vlabel(v.id),'Status':v.status.value,'Fixed value':v.fixed_value,'Unit':v.unit} for v in p.variables]),hide_index=True,use_container_width=True)
+    dot, isolated=network_graph(p,selected,show_zero,font_px)
+    st.graphviz_chart(dot,use_container_width=False)
+    st.caption('Flow arrows show direction; dashed edges are fixed or structural-zero quantities. For dense networks, select a subset of processes above.')
+    if isolated:
+        st.caption('No visible flow connections: '+', '.join(plabel(id) for id in isolated)+'. Add a directed flow below to connect a process, or change the network filter.')
+    st.dataframe(pd.DataFrame([{'ID':process_alias[x.id],'Name':x.name} for x in p.processes]),hide_index=True,use_container_width=True)
+    st.dataframe(pd.DataFrame([{'ID':variable_alias[v.id],'Quantity':vlabel(v.id),'Status':v.status.value,'Fixed value':v.fixed_value,'Unit':v.unit} for v in p.variables]),hide_index=True,use_container_width=True)
+    if any(k!=v for aliases in (process_alias,variable_alias) for k,v in aliases.items()):
+        with st.expander('Technical identifiers'):
+            st.caption('Display IDs follow the current project order and can change after deletion. Internal IDs remain unchanged in project files, references and result exports.')
+            st.dataframe(pd.DataFrame([{'Kind':kind,'Display ID':v,'Internal ID':k} for kind,aliases in (('Process',process_alias),('Quantity',variable_alias)) for k,v in aliases.items()]),hide_index=True,use_container_width=True)
     if proc:
         with st.form(f'rename-process-{rev}'):
-            id=st.selectbox('Process to rename',list(proc),format_func=lambda x:f'{x} · {proc[x]}')
+            id=st.selectbox('Process to rename',list(proc),format_func=plabel)
             name=st.text_input('New process name')
             if st.form_submit_button('Rename process'): apply(ed.rename_process,id,name)
-    if not native: st.info('Imported case topology is protected in this preview. Edit its resolved priors, observations and noise in Data & priors.')
+    if not native: st.info('Imported case topology is protected in this version. Edit its resolved priors, observations and noise in Data & priors.')
     else:
         with st.expander('Add process',expanded=True):
             with st.form(f'process-{rev}'):
@@ -138,8 +149,8 @@ elif page=='Material system':
             with st.expander('Add flow or stock change',expanded=True):
                 role=st.radio('Quantity type',['Directed flow','Stock change'],horizontal=True)
                 with st.form(f'variable-{role}-{rev}'):
-                    first=st.selectbox('Source' if role=='Directed flow' else 'Process',list(proc),format_func=lambda x:f'{x} · {proc[x]}')
-                    target=st.selectbox('Destination',list(proc),index=min(1,len(proc)-1),format_func=lambda x:f'{x} · {proc[x]}') if role=='Directed flow' else None
+                    first=st.selectbox('Source' if role=='Directed flow' else 'Process',list(proc),index=max(0,len(proc)-2) if role=='Directed flow' else 0,format_func=plabel)
+                    target=st.selectbox('Destination',list(proc),index=len(proc)-1,format_func=plabel) if role=='Directed flow' else None
                     status=st.selectbox('Variable status',['latent','fixed','structural_zero'])
                     value=st.number_input('Fixed value (used only for fixed status)',value=0.)
                     if st.form_submit_button('Add quantity'):
@@ -148,11 +159,11 @@ elif page=='Material system':
             with st.expander('Process groups'):
                 with st.form(f'groups-{rev}'):
                     name=st.text_input('Group name')
-                    members=st.multiselect('Members',list(proc),format_func=lambda x:f'{x} · {proc[x]}')
+                    members=st.multiselect('Members',list(proc),format_func=plabel)
                     if st.form_submit_button('Add group'): apply(ed.add_group,name,members)
             with st.expander('Mass balance'):
                 with st.form(f'balance-{rev}'):
-                    pid=st.selectbox('Process',list(proc),format_func=lambda x:f'{x} · {proc[x]}')
+                    pid=st.selectbox('Process',list(proc),format_func=plabel)
                     enabled=st.checkbox('Enable mass balance',value=True)
                     sd=st.number_input('Balance SD',min_value=1e-9,value=1.)
                     if st.form_submit_button('Apply balance'): apply(ed.set_balance,pid,enabled,sd)
@@ -161,10 +172,10 @@ elif page=='Material system':
                 id=st.selectbox('Variable',list(variables),format_func=vlabel,key=f'remove-var-{rev}')
                 if st.button('Remove selected variable'): apply(ed.remove_variable,id)
             if proc:
-                id=st.selectbox('Process',list(proc),key=f'remove-proc-{rev}')
+                id=st.selectbox('Process',list(proc),format_func=plabel,key=f'remove-proc-{rev}')
                 if st.button('Remove selected process'): apply(ed.remove_process,id)
-    if p.process_groups: st.dataframe(pd.DataFrame([{'Group':g.id,'Name':g.name,'Members':', '.join(g.member_process_ids)} for g in p.process_groups]),hide_index=True,use_container_width=True)
-    if p.constraints: st.dataframe(pd.DataFrame([{'Constraint':c.id,'Process':c.process_id,'Type':c.kind.value,'Enabled':c.enabled,'Target':c.target,'Noise':c.noise_specification_id} for c in p.constraints]),hide_index=True,use_container_width=True)
+    if p.process_groups: st.dataframe(pd.DataFrame([{'Group':g.id,'Name':g.name,'Members':', '.join(process_alias[id] for id in g.member_process_ids)} for g in p.process_groups]),hide_index=True,use_container_width=True)
+    if p.constraints: st.dataframe(pd.DataFrame([{'Constraint':c.id,'Process':process_alias.get(c.process_id,c.process_id),'Type':c.kind.value,'Enabled':c.enabled,'Target':c.target,'Noise':c.noise_specification_id} for c in p.constraints]),hide_index=True,use_container_width=True)
 
 elif page=='Data & priors':
     st.subheader('Data and uncertainty')
@@ -203,7 +214,7 @@ elif page=='Data & priors':
                     if kind.startswith('Ratio') and not den: st.error('Select at least one denominator term.')
                     else: apply(ed.add_observation,terms,value=value,sd=sd,label=label,denominator=den)
     with st.expander('Expression definitions'):
-        st.dataframe(pd.DataFrame([{'ID':e.id,'Expression':f'{e.constant:g} + '+' + '.join(f'{t.coefficient:g} × {t.variable_id}' for t in e.terms),'Unit':e.unit} for e in p.linear_expressions]),hide_index=True,use_container_width=True)
+        st.dataframe(pd.DataFrame([{'ID':e.id,'Expression':f'{e.constant:g} + '+' + '.join(f'{t.coefficient:g} × {variable_alias.get(t.variable_id,t.variable_id)}' for t in e.terms),'Unit':e.unit} for e in p.linear_expressions]),hide_index=True,use_container_width=True)
         if p.ratio_expressions: st.dataframe(pd.DataFrame([{'ID':r.id,'Numerator':r.numerator_expression_id,'Denominator':r.denominator_expression_id} for r in p.ratio_expressions]),hide_index=True,use_container_width=True)
     st.subheader('Noise specifications')
     if noises:
@@ -233,12 +244,25 @@ elif page=='Validation':
         if plan is not None:
             st.success('Model validation and deterministic compilation passed.')
             st.write(f'{len(plan.variable_ids)} latent variables · {len(plan.linear_rows)} linear rows · {sum(r.enabled for r in plan.ratio_rows)} enabled ratios')
+            with st.expander('Compiled model and data export'):
+                rows=plan.enabled_rows
+                matrix=pd.DataFrame([r.numerator.coefficients for r in rows],columns=plan.variable_ids,index=[r.id for r in rows])
+                matrix.insert(0,'constant',[r.numerator.constant for r in rows])
+                st.caption('Numerators / linear rows; ratio rows also require the separate denominator matrix.')
+                st.dataframe(matrix,use_container_width=True)
+                st.download_button('Download numerator matrix',matrix.to_csv().encode(),'numerator-matrix.csv','text/csv')
+                ratio=[r for r in rows if r.denominator is not None]
+                if ratio:
+                    den=pd.DataFrame([r.denominator.coefficients for r in ratio],columns=plan.variable_ids,index=[r.id for r in ratio])
+                    den.insert(0,'constant',[r.denominator.constant for r in ratio])
+                    st.download_button('Download ratio denominator matrix',den.to_csv().encode(),'ratio-denominators.csv','text/csv')
+                targets=pd.DataFrame([{'ID':r.id,'Kind':r.kind,'Target':r.observed,'Distribution':r.distribution,'Noise ID':r.noise_id} for r in rows])
+                st.download_button('Download targets and likelihood metadata',targets.to_csv(index=False).encode(),'targets.csv','text/csv')
         else: st.error('Model is not ready for inference.')
         for issue in report.issues: st.write(issue.format())
 
+elif page=='Inference':
+    inference_page(p,st.session_state.v2_archive,install)
+
 else:
-    st.subheader('Results history')
-    st.info('D09A preserves and lists saved runs. Inference controls and posterior visualisation will be integrated in D09B; this preview never starts a sampler.')
-    if p.result_manifests:
-        st.dataframe(pd.DataFrame([{'Run':r.id,'Status':r.status,'Created':r.created_at,'Variables':len(r.variable_ids),'Fingerprint':r.model_fingerprint} for r in p.result_manifests]),hide_index=True,use_container_width=True)
-    else: st.caption('No saved runs in this project.')
+    results_page(p,st.session_state.v2_archive,font_px)

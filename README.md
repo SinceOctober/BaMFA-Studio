@@ -1,87 +1,70 @@
 # BaMFA Studio
 
-A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project created and maintained by **Zongtai Shen**. It is being developed as a graphical companion to the published BaMFA implementations and may be integrated with BaMFAHub after validation.
+A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project created and maintained by **Zongtai Shen**. It is being developed as a graphical companion to published BaMFA implementations and may be integrated with BaMFAHub after validation.
 
-## Development status
+## v0.4 release candidate
 
-**v0.3.0 | Development prototype**
+The native Schema v2 workspace separates material-system structure, prior and likelihood specification, deterministic validation, optional Bayesian inference and historical results. The v0.3 interface is preserved in `legacy_app.py`.
 
-Build a directed material system, specify prior distributions and observations, select mass balance conditions, run Bayesian inference with PyMC, and inspect posterior estimates, predictive checks, diagnostics, and Sankey diagrams.
+## Install and run
 
-## Run locally
-
-Use Python 3.11 in a dedicated environment.
+Use Python 3.11 in a dedicated environment. Install Graphviz if using the system graph rendering tools.
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python checks.py
-streamlit run app.py
+python -m pip install -r requirements.txt -r requirements-import.txt
+python -m pip check
+bash run-local.sh
 ```
 
-On Windows, activate the environment with `.venv\\Scripts\\activate`. In GitHub Codespaces, run:
+On Windows activate `.venv\Scripts\activate` and run `python -m streamlit run app.py --server.address 127.0.0.1`. The native app is also the default entrypoint for hosted Streamlit. For the legacy interface use `python -m streamlit run legacy_app.py`.
+
+On macOS `run-local.sh` uses a process-local PyTensor compatibility configuration unless `BAMFA_PYTENSOR_NATIVE=1` is explicitly set. It disables native C++ compilation to work around SDK/linker incompatibility; it does not change the mathematical model. This may reduce inference performance. See [local and release checks](docs/d10-release.md).
+
+## Workflow
+
+1. **Project:** create a model, open a `.bamfa` archive, migrate a v0.2 JSON/v0.3 archive, or import an original Aluminium, Wood or Construction reference dataset. Download the project before replacing it or closing the browser.
+2. **Material system:** define directed flows, stock changes, process groups and mass balance constraints. Native projects support topology edits; reference imports protect source topology and provenance.
+3. **Data & priors:** edit resolved priors, observations, aggregate/ratio expressions and noise. Scale means standard deviation. Distinguish structural zeros from measured zeros and missing observations.
+4. **Validation:** validate and compile without sampling.
+5. **Inference:** explicitly start a bounded PyMC NUTS run. Use small systems; the browser waits for completion or timeout. Results are not automatically converged or saved to disk.
+6. **Results history:** inspect posterior quantities, diagnostics, predictive checks, mass balance residuals and posterior mean Sankey diagrams. Download result data or the entire project. Historical results stay linked to their original model fingerprint.
+
+The sidebar **Display settings** provides four text sizes; browser zoom can enlarge fixed-size table components. Preferences are session-local and do not alter the model fingerprint.
+
+Read the [user guide](docs/user-guide-v0.4.md) for details.
+
+## Project and data formats
+
+`.bamfa` is a versioned ZIP archive containing JSON model definitions and checksummed numeric NPZ/CSV result artifacts, not executable pickle files. Schema v2 supports multiple immutable runs and marks results stale when the scientific model changes. Keep a separate copy of important projects. The repository example `examples/First-BaMFA-model.bamfa` is a legacy model-only archive that exercises migration. `examples/Starter-v0.4.bamfa` is a native model-only example. Both can be opened from the Project page.
+
+See [Schema v2](docs/schema-v2.md), [legacy migration](docs/d08c-legacy-migration.md), [result management](docs/d08-results-management.md) and [native inference](docs/d09b-inference-results.md).
+
+## Scope and limitations
+
+- Mass-only BaMFA, common unit/period, Normal stock and truncated Normal mass-flow priors, aggregate and ratio likelihoods, fixed or supported Inverse Gamma observation-noise rules. No automatic unit conversion. BaMEFA is a future separate scientific compiler.
+- Reference profiles preserve their own defaults and data mappings. The Aluminium Wang default does not enable ratio likelihood; the ElementTracker alternative does. Construction follows the active notebook prior allocation, not its unused helper.
+- Interactive inference is deliberately limited to 80 latent quantities, 300 enabled likelihood rows, one worker, 1–4 chains, 10–1,000 tuning and retained iterations per chain, and a five-minute worker limit (including compilation and export). The three full reference cases exceed the interactive latent-variable limit; import, deterministic validation, editing of supported parameters, and archive inspection remain available. This is a product limit, not a theoretical limit of BaMFA.
+- Full-case posterior reproduction is not a release requirement and has not been established. Numerical reference and graph checks are not evidence of posterior convergence. A run with few draws or one chain is exploratory; missing diagnostics are not zero. No sampling occurs automatically on import, editing, validation, archive opening or default tests.
+- The native UI does not yet include every legacy export, general coefficient editing, direct external inference-result import, or background job scheduling. Use the legacy entrypoint for its original features.
+
+## Tests
 
 ```bash
-streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+bash run-local.sh test
 ```
 
-Then open the forwarded port 8501.
+Equivalent standard tests: `BAMFA_REQUIRE_PYMC=1 python -m unittest discover -s tests -v` and `python checks.py --ui`. Default checks do not execute MCMC. A deliberately opt-in synthetic sampler API check is documented in [D06](docs/d06-scientific-equivalence.md); it is not a convergence test.
 
-For a short sampling test, run `python checks.py --smoke`. It uses one chain with 10 tuning iterations and 10 draws for each of three small systems. This checks execution, not convergence. Run `python checks.py --ui` for the interface startup and editor checks.
+## Licence and attribution
 
-## Save and reopen a project
-
-Use **Download project (.bamfa)** in the System editor to save a complete project file. The `.bamfa` file is a ZIP-based package containing:
-
-- `manifest.json`: file format version, application version, timestamps, model fingerprint, and integrity checksums.
-- `model.json`: process network, directed flows, prior parameters, observations, mass balance settings, mass unit, and accounting period.
-- `model/design-matrix.csv` and `model/observations.csv`: human-readable model structure and input tables.
-- `results/posterior.npz`: posterior samples by chain, posterior predictive samples, and sampling diagnostics, when current results are available.
-- `results/metadata.json` and CSV summaries: sampling settings, posterior summary, predictive checks, diagnostics, and posterior mass balance residuals.
-
-A project can be saved before sampling. If posterior results exist and still correspond to the current model inputs, they are included. If the model or inputs have changed since the last run, stale results are not included. Run the model again before saving if updated results are required.
-
-A model-only example is included at `examples/First-BaMFA-model.bamfa`. Use **Open a project** to reopen a `.bamfa` file. The model remains editable. If the package contains current posterior results, they are restored for inspection. You can also open a v0.2 `.json` model file; it will be imported without posterior results.
-
-The format is documented in [`docs/project-file-format.md`](docs/project-file-format.md). It uses JSON, CSV, and NumPy arrays. It does not load Python pickle files or execute code from a project archive. Keep a separate copy of important project files. A new download is a new snapshot; it does not overwrite a previously downloaded file.
-
-## Export results
-
-The interface supports separate downloads of:
-
-- Model definition (`.json`).
-- Prior and posterior interactive Sankey diagrams (`.html`).
-- Posterior summary (`.csv`).
-- Posterior draws (`.csv.gz`), with chain and draw identifiers.
-- Posterior predictive draws (`.csv.gz`), with chain and draw identifiers.
-- Posterior predictive checks (`.csv`) and mass balance residual summaries (`.csv`).
-- Sampling diagnostics (`.csv`).
-- Design matrix and observation/balance targets (`.csv`).
-
-## Model scope
-
-The prototype uses a single level of processes, independent normal stock priors, truncated normal flow priors, and fixed observation and mass balance noise parameters. Select the processes that require mass balance conditions and the processes with a change in stock. Flow observations must be non-negative; unknown observations and their standard deviations are left blank. All quantities must use the same mass unit and accounting period.
-
-The prior Sankey uses the means of the truncated flow priors. The posterior Sankey uses posterior mean flows and displays 95% HDIs on hover. Stock changes and mass balance residuals are reported separately. A Sankey diagram does not impose mass conservation.
-
-The prototype accepts up to 20 processes, 60 directed flows, and 80 latent variables. Sampling uses one worker with a five-minute time limit per run. The interface supports up to four chains and 2,000 draws and tuning iterations per chain. These are prototype limits, not theoretical limits of BaMFA.
-
-Parent processes, aggregate observations, ratio likelihoods, uncertain observation noise, and full equivalence with all published BaMFA implementations are not yet supported. Do not treat this prototype as a replacement for the published implementations for research applications without independent validation.
-
-## Development roadmap
-
-- Import and validate published BaMFA input files.
-- Support parent processes, aggregate observations, and ratio data.
-- Evaluate the interface with the published case studies.
-- Expand model validation and performance testing before increasing the supported system size.
+See [LICENSE](LICENSE) for the software licence. Published case-study code and data have their own source attribution and terms; consult the case importer documents. This independent interface is not a claim of endorsement by the original model authors.
 
 ## Method and documentation
 
-Wang, J., et al. (2024). Bayesian material flow analysis for systems with multiple levels of disaggregation and high dimensional data. *Journal of Industrial Ecology, 28*(6), 1409-1421. https://doi.org/10.1111/jiec.13550
+Wang, J., et al. (2024). Bayesian material flow analysis for systems with multiple levels of disaggregation and high dimensional data. *Journal of Industrial Ecology, 28*(6), 1409–1421. https://doi.org/10.1111/jiec.13550
 
 [BaMFA user guide](https://bamfahub.github.io/user-guide/) · [First BaMFA model](https://bamfahub.github.io/start/first-model/) · [GitHub Discussions](https://github.com/orgs/BaMFAHub/discussions)
 
-## Copyright and licence
-
-Copyright (c) 2026 Zongtai Shen. Licensed under the MIT License. See `LICENSE` for the full terms.
+Copyright (c) 2026 Zongtai Shen. Licensed under the MIT License.

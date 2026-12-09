@@ -25,7 +25,7 @@ from .validation import validate_project
 FORMAT_ID = "bamfa-studio-project"
 FORMAT_VERSION = 1
 SCHEMA_VERSION = 2
-APP_VERSION = "0.4.0-dev"
+from .version import VERSION as APP_VERSION
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 150 * 1024 * 1024
 MAX_MODEL_BYTES = 20 * 1024 * 1024
