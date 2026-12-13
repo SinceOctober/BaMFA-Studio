@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 
 from . import inference as inf
 from .schema import SamplingConfig
-from .result_view import quantity_summary, network_links
+from .result_view import quantity_summary, network_links, interval_overview
 from .results import posterior_predictive_checks
 
 FONT_SIZES={'Compact':14,'Standard':16,'Large':18,'Extra large':20}
@@ -79,6 +79,24 @@ def results_page(p,archive,px):
         st.subheader('Posterior quantities · 95% HDI')
         st.dataframe(summary,hide_index=True,use_container_width=True)
         _download_table('Download posterior summary',summary,'posterior-summary-'+rid)
+        with st.expander('Compare posterior intervals', expanded=True):
+            snapshot=meta.get('provenance',{}).get('network')
+            if not snapshot and run.status=='current': snapshot=inf.network_snapshot(p)
+            names={x['id']:x['name'] for x in snapshot['processes']} if snapshot else {}
+            labels={f['id']:f"{f['id']} · {names[f['source']]} → {names[f['target']]}" for f in snapshot['flows']} if snapshot else {}
+            chosen=st.multiselect('Quantities to compare (up to 25)',list(run.variable_ids),default=list(run.variable_ids[:20]),max_selections=25,format_func=lambda vid:labels.get(vid,vid),key='interval-'+rid)
+            if chosen:
+                overview=interval_overview(idata,run.variable_ids,chosen)
+                fig=go.Figure()
+                for j,r in enumerate(overview.itertuples(index=False)):
+                    y=labels.get(r.variable_id,r.variable_id)
+                    fig.add_scatter(x=[r.lower,r.upper],y=[y,y],mode='lines',line={'color':'#587993','width':3},name='95% HDI',showlegend=j==0,hovertemplate='%{y}: %{x:.4g}<extra>95% HDI</extra>')
+                fig.add_scatter(x=overview['mean'],y=[labels.get(v,v) for v in overview.variable_id],mode='markers',marker={'color':'#003E74','size':8},name='Posterior mean',hovertemplate='%{y}: %{x:.4g}<extra>Posterior mean</extra>')
+                axis=f"{snapshot['unit']} / {snapshot['period']}" if snapshot else 'Original model unit (see saved metadata)'
+                fig.update_layout(xaxis_title=axis,yaxis={'autorange':'reversed'},font={'size':px},height=max(300,40*len(chosen)+100),margin={'l':10,'r':10,'t':25,'b':45},legend={'orientation':'h'})
+                st.plotly_chart(fig,use_container_width=True)
+                _download_table('Download selected intervals',overview,'intervals-'+rid)
+                st.caption('Empirical shortest 95% intervals from pooled posterior draws. Inspect convergence diagnostics before interpreting estimates.')
         selected=st.selectbox('Quantity to plot',list(run.variable_ids),key='plot-'+rid)
         values=theta.sel(variable_id=selected).values
         a,b=st.columns(2)

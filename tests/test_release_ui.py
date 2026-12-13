@@ -46,3 +46,16 @@ class ReleaseUITests(unittest.TestCase):
         self.assertFalse(app.exception,app.exception)
         self.assertTrue(any('synthetic failure' in x.value for x in app.error))
         self.assertEqual(len(app.session_state['v2_project'].result_manifests),1)
+
+    def test_load_original_aluminium_example(self):
+        from core.demo_project import aluminium_demo
+        from core.fingerprint import model_fingerprint
+        with patch('core.inference.run_isolated') as run:
+            app=self.start()
+            app.button(key='load-aluminium-demo').click().run()
+            self.assertFalse(app.exception,app.exception)
+            project=app.session_state['v2_project']
+            self.assertEqual(model_fingerprint(project),model_fingerprint(aluminium_demo()))
+            self.assertEqual(app.radio(key='workspace_page').value,'Material system')
+            self.assertIsNone(app.session_state['v2_archive'])
+            run.assert_not_called()

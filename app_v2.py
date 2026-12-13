@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from core import editor as ed
+from core.demo_project import aluminium_demo
 from core import schema as s
 from core.fingerprint import refresh_result_status
 from core.migration import open_project_file
@@ -73,6 +74,12 @@ st.title('BaMFA Studio')
 st.caption(f'v{VERSION} · Schema v2')
 with st.sidebar:
     st.header('Workspace')
+    with st.expander('Quick start · aluminium example', expanded=True):
+        st.caption('Original synthetic data: 10 processes, 20 flows. Download your current project before replacing it.')
+        if st.button('Load aluminium example', key='load-aluminium-demo'):
+            install(aluminium_demo())
+            st.session_state['workspace_page']='Material system'
+            st.rerun()
     page=st.radio('Page',['Project','Material system','Data & priors','Validation','Inference','Results history'],index=1,key='workspace_page',label_visibility='collapsed')
     st.divider()
     st.caption(p.name)

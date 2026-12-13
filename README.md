@@ -22,6 +22,10 @@ On Windows activate `.venv\Scripts\activate` and run `python -m streamlit run ap
 
 On macOS `run-local.sh` uses a process-local PyTensor compatibility configuration unless `BAMFA_PYTENSOR_NATIVE=1` is explicitly set. It disables native C++ compilation to work around SDK/linker incompatibility; it does not change the mathematical model. This may reduce inference performance. See [local and release checks](docs/d10-release.md).
 
+## Quick start
+
+Load the original synthetic aluminium cycle from the sidebar, or open `examples/Aluminium-cycle-demo.bamfa`. It contains 10 processes and 20 flows and fits the bounded interactive inference workflow. See [the example guide](docs/aluminium-demo.md). No empirical case data or posterior results are bundled with this example.
+
 ## Workflow
 
 1. **Project:** create a model, open a `.bamfa` archive, migrate a v0.2 JSON/v0.3 archive, or import an original Aluminium, Wood or Construction reference dataset. Download the project before replacing it or closing the browser.
