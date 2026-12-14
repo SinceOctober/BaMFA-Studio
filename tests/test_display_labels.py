@@ -32,7 +32,7 @@ class DisplayLabelsTests(unittest.TestCase):
         p=ed.add_process(ed.new_project(),'Product'); pid=p.processes[-1].id
         dot,isolated=network_graph(p,[x.id for x in p.processes],False,20)
         self.assertEqual(isolated,(pid,)); self.assertIn('Product',dot.source)
-        self.assertIn('size="8,4"',dot.source); self.assertIn('fontsize=20',dot.source)
+        self.assertNotIn('size="8,4"',dot.source); self.assertIn('fontsize=20',dot.source)
         self.assertNotIn(f'P1 -> {pid}',dot.source)
         p=ed.add_variable(p,source='P1',target=pid,status='structural_zero')
         self.assertEqual(network_graph(p,[x.id for x in p.processes],False,16)[1],(pid,))

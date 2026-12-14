@@ -2,7 +2,7 @@
 
 A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project created and maintained by **Zongtai Shen**. It is being developed as a graphical companion to published BaMFA implementations and may be integrated with BaMFAHub after validation.
 
-## v0.4.0
+## v0.4.1
 
 The native Schema v2 workspace separates material-system structure, prior and likelihood specification, deterministic validation, optional Bayesian inference and historical results. The v0.3 interface is preserved in `legacy_app.py`.
 
@@ -21,6 +21,10 @@ bash run-local.sh
 On Windows activate `.venv\Scripts\activate` and run `python -m streamlit run app.py --server.address 127.0.0.1`. The native app is also the default entrypoint for hosted Streamlit. For the legacy interface use `python -m streamlit run legacy_app.py`.
 
 On macOS `run-local.sh` uses a process-local PyTensor compatibility configuration unless `BAMFA_PYTENSOR_NATIVE=1` is explicitly set. It disables native C++ compilation to work around SDK/linker incompatibility; it does not change the mathematical model. This may reduce inference performance. See [local and release checks](docs/d10-release.md).
+
+## Online preview
+
+The app can be deployed from `main` with entrypoint `app.py` and Python 3.11 on Streamlit Community Cloud. See [deployment and acceptance](docs/online-preview.md). Hosted and local interactive inference currently use the same bounded settings; larger local research runs are planned separately.
 
 ## Quick start
 

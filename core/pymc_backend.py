@@ -210,7 +210,7 @@ def build_pymc_model(project, *, transformed=True):
     return BuiltModel(model,plan,tuple(factors),transformed)
 
 
-def sample_model(built, config, *, progressbar=True):
+def sample_model(built, config, *, progressbar=True, callback=None):
     """Run NUTS explicitly; return backend-native InferenceData (no UI/archive)."""
     if not built.transformed:
         raise ValueError('Audit graphs are not sampling models.')
@@ -234,4 +234,4 @@ def sample_model(built, config, *, progressbar=True):
         step=pm.NUTS(**kwargs)
         return pm.sample(draws=config.draws_per_chain,tune=config.tune_per_chain,chains=config.chains,
                          cores=config.cores or 1,random_seed=config.seed,step=step,
-                         return_inferencedata=True,progressbar=progressbar)
+                         return_inferencedata=True,progressbar=progressbar, **({'callback':callback} if callback is not None else {}))

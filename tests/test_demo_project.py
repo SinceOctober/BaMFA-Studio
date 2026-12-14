@@ -37,6 +37,9 @@ class DemoTests(unittest.TestCase):
         edited=set_prior(a,'F00',80,15)
         self.assertNotEqual(model_fingerprint(edited),model_fingerprint(b))
         self.assertEqual(load_project_archive(save_edited_project(a)).project,a)
-        packaged=load_project_archive((Path(__file__).parents[1]/'examples/Aluminium-cycle-demo.bamfa').read_bytes()).project
+        from core.version import VERSION
+        archive=load_project_archive((Path(__file__).parents[1]/'examples/Aluminium-cycle-demo.bamfa').read_bytes())
+        self.assertEqual(archive.manifest['app_version'],VERSION)
+        packaged=archive.project
         self.assertEqual(model_fingerprint(packaged),model_fingerprint(b))
         self.assertFalse(packaged.result_manifests)

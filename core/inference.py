@@ -9,6 +9,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 import numpy as np
 import pandas as pd
@@ -129,7 +130,7 @@ def load_run(project, archive, run_id):
         return result,meta
 
 
-def run_isolated(project,config,previous=None):
+def run_isolated(project,config,previous=None, *, progress=None):
     """Single explicitly triggered worker, timeout including compilation and export."""
     check_run(project,config)
     from .editor import save_edited_project
@@ -138,26 +139,85 @@ def run_isolated(project,config,previous=None):
         inp.write_bytes(save_edited_project(project,previous))
         settings.write_text(json.dumps(to_primitive(config),allow_nan=False),encoding='utf-8')
         env=dict(os.environ,OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',BAMFA_RUN_SAMPLER_SMOKE='0')
-        with subprocess.Popen([sys.executable,'-m','core.inference',str(inp),str(settings),str(out)],cwd=Path(__file__).resolve().parents[1],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env,start_new_session=os.name=='posix') as child:
-            try: _,err=child.communicate(timeout=TIMEOUT_SECONDS)
-            except (subprocess.TimeoutExpired,KeyboardInterrupt) as exc:
-                if os.name=='posix': os.killpg(child.pid,signal.SIGKILL)
-                else: child.kill()
+        progress_path=root/'progress.json'
+        command=[sys.executable,'-m','core.inference',str(inp),str(settings),str(out)]
+        if progress is not None: command.append(str(progress_path))
+        started=time.monotonic()
+        with subprocess.Popen(command,cwd=Path(__file__).resolve().parents[1],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env,start_new_session=os.name=='posix') as child:
+            try:
+                if progress is None:
+                    _,err=child.communicate(timeout=TIMEOUT_SECONDS)
+                else:
+                    state={'stage':'Preparing model','completed':0,'total':config.chains*(config.tune_per_chain+config.draws_per_chain)}
+                    while True:
+                        elapsed=time.monotonic()-started
+                        if elapsed>=TIMEOUT_SECONDS: raise subprocess.TimeoutExpired(command,TIMEOUT_SECONDS)
+                        if progress_path.exists():
+                            state=json.loads(progress_path.read_text(encoding='utf-8'))
+                        progress(dict(state,elapsed=elapsed,remaining_limit=max(0,TIMEOUT_SECONDS-elapsed)))
+                        try:
+                            _,err=child.communicate(timeout=min(.5,TIMEOUT_SECONDS-elapsed)); break
+                        except subprocess.TimeoutExpired:
+                            continue
+            except BaseException as exc:
+                try:
+                    if os.name=='posix': os.killpg(child.pid,signal.SIGKILL)
+                    else: child.kill()
+                except ProcessLookupError:
+                    pass
                 child.communicate()
-                if isinstance(exc,KeyboardInterrupt): raise
+                if not isinstance(exc,subprocess.TimeoutExpired): raise
                 raise RuntimeError('Inference exceeded the five-minute interactive limit. Reduce model size or sampling settings.') from exc
             if child.returncode: raise RuntimeError('Inference failed: '+'\n'.join(err.splitlines()[-8:]))
-        return load_project_archive(out.read_bytes())
+        result=load_project_archive(out.read_bytes())
+        if progress is not None:
+            elapsed=time.monotonic()-started
+            progress({'stage':'Complete','completed':config.chains*(config.tune_per_chain+config.draws_per_chain),'total':config.chains*(config.tune_per_chain+config.draws_per_chain),'elapsed':elapsed,'remaining_limit':max(0,TIMEOUT_SECONDS-elapsed)})
+        return result
 
+
+
+class ProgressReporter:
+    """One atomic, throttled status file per isolated worker. No model data."""
+    def __init__(self,path,config):
+        self.path=path
+        self.per_chain=config.tune_per_chain+config.draws_per_chain
+        self.total=config.chains*self.per_chain
+        self.counts={}
+        self.last_write=0.
+        self.sampling_start=None
+
+    def write(self,stage,completed):
+        now=time.monotonic()
+        estimate=None
+        if stage=='Sampling' and completed>=10 and self.sampling_start is not None and completed<self.total:
+            estimate=(now-self.sampling_start)*(self.total-completed)/max(1,completed-1)
+        state={'stage':stage,'completed':completed,'total':self.total,'estimated_sampling_remaining':estimate}
+        tmp=self.path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(state,allow_nan=False),encoding='utf-8')
+        tmp.replace(self.path)
+        self.last_write=now
+
+    def callback(self,trace,draw):
+        now=time.monotonic()
+        if self.sampling_start is None: self.sampling_start=now
+        self.counts[draw.chain]=max(self.counts.get(draw.chain,0),min(self.per_chain,int(draw.draw_idx)+1))
+        completed=min(self.total,sum(self.counts.values()))
+        if now-self.last_write>=.5 or completed in (1,self.total): self.write('Sampling',completed)
 
 def main():
     from .pymc_backend import build_pymc_model,sample_model
-    inp,settings,out=map(Path,sys.argv[1:])
+    inp,settings,out=map(Path,sys.argv[1:4])
+    progress_path=Path(sys.argv[4]) if len(sys.argv)==5 else None
     archive=load_project_archive(inp.read_bytes()); project=archive.project
     config=SamplingConfig(**json.loads(settings.read_text()))
     config=replace(config,backend_version=version('pymc'))
     check_run(project,config)
-    idata=sample_model(build_pymc_model(project),config,progressbar=False)
+    reporter=ProgressReporter(progress_path,config) if progress_path is not None else None
+    if reporter: reporter.write('Preparing model',0)
+    built=build_pymc_model(project)
+    idata=sample_model(built,config,progressbar=False,**({'callback':reporter.callback} if reporter else {}))
+    if reporter: reporter.write('Verifying and saving results',reporter.total)
     result=assemble_run(project,config,idata,archive)
     from .editor import save_edited_project
     out.write_bytes(save_edited_project(result.project,result))

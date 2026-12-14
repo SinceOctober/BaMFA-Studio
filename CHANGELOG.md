@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.1 - Pending release
+
+- Added an original synthetic aluminium cycle with 10 processes and 20 flows.
+- Added posterior mean and empirical 95% HDI overview, with CSV and HTML exports.
+- Added independent network font, direction, canvas and flow label settings, and DOT, SVG and PNG exports.
+- Added Graphviz system dependency for hosted deployment.
+- Fixed network auto-shrink with a scrollable natural-size SVG preview and independent zoom.
+- Added sampler iteration progress, elapsed time, estimated sampling time remaining and archive verification status.
+- Added immediate result inspection and a highlighted complete ZIP download containing the reopenable project, saved run artifacts, selected-run charts and instructions.
+- Improved Sankey spacing, labels and the original example recycle layout; preserved all flow values.
+- No changes to scientific models, inference limits or the archive schema.
+
 ## v0.4.0 - 2026-12-09
 
 - Introduced the native Schema v2 workspace with dynamic material-system editing, aggregate and ratio observations, fixed and hierarchical noise, deterministic validation, and reference case imports.

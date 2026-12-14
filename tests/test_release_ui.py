@@ -28,7 +28,7 @@ class ReleaseUITests(unittest.TestCase):
     def test_explicit_inference_result_display_and_failure(self):
         from core import inference as inf
         from tests.test_inference_workspace import synthetic
-        def simulated(p,cfg,previous):
+        def simulated(p,cfg,previous,**kwargs):
             return inf.assemble_run(p,cfg,synthetic(p,cfg),previous)
         app=self.start(); app.radio(key='workspace_page').set_value('Inference').run()
         for label in ('Tuning iterations per chain','Retained draws per chain'):
