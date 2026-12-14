@@ -8,6 +8,7 @@ import streamlit as st
 import plotly.graph_objects as go
 
 from . import inference as inf
+from .editor import save_edited_project
 from .schema import SamplingConfig
 from .result_view import quantity_summary
 from .complete_export import complete_download, sankey_figure, interval_figure
@@ -136,8 +137,8 @@ def results_page(p,archive,px, *, run_id=None, immediate=False):
             snapshot=meta.get('provenance',{}).get('network')
             if not snapshot and run.status=='current': snapshot=inf.network_snapshot(p)
             names={x['id']:x['name'] for x in snapshot['processes']} if snapshot else {}
-            labels={f['id']:f"{f['id']} · {names[f['source']]} → {names[f['target']]}" for f in snapshot['flows']} if snapshot else {}
-            chosen=st.multiselect('Quantities to compare (up to 25)',list(run.variable_ids),default=list(run.variable_ids[:20]),max_selections=25,format_func=lambda vid:labels.get(vid,vid),key='interval-'+rid)
+            interval_labels={f['id']:f"{f['id']} · {names[f['source']]} → {names[f['target']]}" for f in snapshot['flows']} if snapshot else {}
+            chosen=st.multiselect('Quantities to compare (up to 25)',list(run.variable_ids),default=list(run.variable_ids[:20]),max_selections=25,format_func=lambda vid, mapping=interval_labels: mapping.get(vid,vid),key='interval-'+rid)
             if chosen:
                 fig,overview=interval_figure(idata,run.variable_ids,chosen,snapshot,px)
                 st.plotly_chart(fig,use_container_width=True,theme=None,config={'toImageButtonOptions':{'format':'png','filename':'posterior-intervals','scale':2}})
@@ -157,8 +158,8 @@ def results_page(p,archive,px, *, run_id=None, immediate=False):
         if meta.get('provenance',{}).get('origin')=='legacy-studio-v0.3':
             st.info('Migrated legacy posterior. Per-draw sampler statistics were not recorded.')
             if 'reported_divergences' in meta['provenance']: st.write('Reported historical divergences:',meta['provenance']['reported_divergences'])
-        labels={'divergence_count':'Divergences','tree_depth_hit_count':'Maximum tree-depth hits','max_treedepth':'Tree-depth limit','bfmi_by_chain':'BFMI by chain','min_bfmi':'Minimum BFMI','max_r_hat':'Maximum R-hat','min_ess_bulk':'Minimum bulk ESS','min_ess_tail':'Minimum tail ESS'}
-        st.dataframe(pd.DataFrame([{'Diagnostic':labels[k],'Value':'Unavailable' if v is None or v==[] else str(v)} for k,v in metrics.items()]),hide_index=True,use_container_width=True)
+        diagnostic_labels={'divergence_count':'Divergences','tree_depth_hit_count':'Maximum tree-depth hits','max_treedepth':'Tree-depth limit','bfmi_by_chain':'BFMI by chain','min_bfmi':'Minimum BFMI','max_r_hat':'Maximum R-hat','min_ess_bulk':'Minimum bulk ESS','min_ess_tail':'Minimum tail ESS'}
+        st.dataframe(pd.DataFrame([{'Diagnostic':diagnostic_labels[k],'Value':'Unavailable' if v is None or v==[] else str(v)} for k,v in metrics.items()]),hide_index=True,use_container_width=True)
         st.dataframe(diag,hide_index=True,use_container_width=True); _download_table('Download diagnostics',diag,'diagnostics-'+rid)
         numeric=diag.select_dtypes(include='number').to_numpy()
         if not np.isfinite(numeric).all(): st.warning('One or more variable-level diagnostics are non-finite or unavailable. Inspect the table; do not interpret them as evidence of convergence.')
