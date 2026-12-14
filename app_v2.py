@@ -1,11 +1,13 @@
 """BaMFA Studio native workspace. No automatic sampling."""
 from dataclasses import replace
 import re
+import hashlib
 
 import pandas as pd
 import streamlit as st
 
 from core import editor as ed
+from core.demo_project import aluminium_demo
 from core import schema as s
 from core.fingerprint import refresh_result_status
 from core.migration import open_project_file
@@ -13,7 +15,7 @@ from core.legacy_import import AL_FILES
 from core.project_archive import MAX_ARCHIVE_BYTES
 from core.validation import validate_project
 from core.version import VERSION
-from core.display_labels import workspace_labels, process_label, network_graph
+from core.display_labels import workspace_labels, process_label, network_graph, render_network_image, network_viewport
 from core.workspace_ui import display_preferences, inference_page, results_page
 
 st.set_page_config(page_title='BaMFA Studio', layout='wide')
@@ -26,6 +28,10 @@ def install(project, archive=None):
     st.session_state['v2_revision'] = st.session_state.get('v2_revision',0)+1
     st.session_state.pop('v2_validation',None)
     st.session_state.pop('v2_download',None)
+    st.session_state.pop('complete_export',None)
+    st.session_state.pop('last_completed_run',None)
+    st.session_state.pop('network_export_bytes',None)
+    st.session_state.pop('network_export_key',None)
 
 
 def apply(operation,*args,**kwargs):
@@ -73,6 +79,12 @@ st.title('BaMFA Studio')
 st.caption(f'v{VERSION} · Schema v2')
 with st.sidebar:
     st.header('Workspace')
+    with st.expander('Quick start · aluminium example', expanded=True):
+        st.caption('Original synthetic data: 10 processes, 20 flows. Download your current project before replacing it.')
+        if st.button('Load aluminium example', key='load-aluminium-demo'):
+            install(aluminium_demo())
+            st.session_state['workspace_page']='Material system'
+            st.rerun()
     page=st.radio('Page',['Project','Material system','Data & priors','Validation','Inference','Results history'],index=1,key='workspace_page',label_visibility='collapsed')
     st.divider()
     st.caption(p.name)
@@ -123,8 +135,38 @@ elif page=='Material system':
     a.metric('Processes',len(p.processes)); b.metric('Flows',sum(v.role==s.VariableRole.FLOW for v in p.variables)); c.metric('Latent quantities',sum(v.status==s.VariableStatus.LATENT for v in p.variables)); d.metric('Groups',len(p.process_groups))
     selected=st.multiselect('Network processes',list(proc),default=list(proc),format_func=plabel,key=f'network-{rev}')
     show_zero=st.checkbox('Include structural-zero flows',value=False)
-    dot, isolated=network_graph(p,selected,show_zero,font_px)
-    st.graphviz_chart(dot,use_container_width=False)
+    with st.expander('Network display & export'):
+        col1,col2=st.columns(2)
+        direction=col1.radio('Layout direction',['Left to right','Top to bottom'],horizontal=True,key='network-direction')
+        graph_font=col2.slider('Network font size',10,32,font_px,key='network-font')
+        canvas=col1.radio('Canvas',['Compact','Expanded'],horizontal=True,key='network-canvas')
+        flow_labels=col2.checkbox('Show flow IDs',True,key='network-flow-labels')
+        zoom=col2.slider('Network zoom (%)',50,200,100,step=10,key='network-zoom')
+        st.caption('Scroll the canvas to inspect large graphs. Font size and zoom are independent; neither changes the model.')
+    dot, isolated=network_graph(p,selected,show_zero,graph_font,direction='LR' if direction=='Left to right' else 'TB',canvas=canvas,show_flow_labels=flow_labels)
+    try:
+        from streamlit.components.v1 import html
+        svg = render_network_image(dot, 'svg')
+        height = 760 if canvas=='Expanded' else 520
+        html(network_viewport(svg,zoom,height),height=height,scrolling=False)
+    except (RuntimeError,ValueError) as exc:
+        st.warning(f'Natural-size preview unavailable: {exc}. Showing fit-to-width fallback.')
+        st.graphviz_chart(dot,use_container_width=True)
+    with st.expander('Download network diagram'):
+        st.download_button('Download DOT',dot.source.encode('utf-8'),file_name='network.dot',mime='text/vnd.graphviz')
+        fmt=st.radio('Image format',['SVG','PNG'],horizontal=True,key='network-image-format')
+        digest=hashlib.sha256(dot.source.encode('utf-8')).hexdigest()
+        export_key=(digest,fmt)
+        if st.session_state.get('network_export_key')!=export_key:
+            st.session_state.pop('network_export_bytes',None)
+            st.session_state.pop('network_export_key',None)
+        if st.button('Prepare network image'):
+            try:
+                st.session_state['network_export_bytes']=render_network_image(dot,fmt.lower())
+                st.session_state['network_export_key']=export_key
+            except (RuntimeError,ValueError) as exc: st.error(str(exc))
+        if st.session_state.get('network_export_key')==export_key:
+            st.download_button('Download '+fmt,st.session_state['network_export_bytes'],file_name='network.'+fmt.lower(),mime='image/svg+xml' if fmt=='SVG' else 'image/png')
     st.caption('Flow arrows show direction; dashed edges are fixed or structural-zero quantities. For dense networks, select a subset of processes above.')
     if isolated:
         st.caption('No visible flow connections: '+', '.join(plabel(id) for id in isolated)+'. Add a directed flow below to connect a process, or change the network filter.')
@@ -262,7 +304,7 @@ elif page=='Validation':
         for issue in report.issues: st.write(issue.format())
 
 elif page=='Inference':
-    inference_page(p,st.session_state.v2_archive,install)
+    inference_page(p,st.session_state.v2_archive,install,font_px)
 
 else:
     results_page(p,st.session_state.v2_archive,font_px)

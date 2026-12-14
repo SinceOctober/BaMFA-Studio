@@ -1,7 +1,10 @@
 """Readable workspace aliases; never alter scientific identifiers or archives."""
 import re
+import base64
+import xml.etree.ElementTree as ET
+import subprocess
 from textwrap import wrap
-from graphviz import Digraph, escape
+from graphviz import Digraph, escape, nohtml
 from .schema import VariableRole, VariableStatus
 
 
@@ -42,10 +45,14 @@ def process_label(id, names, aliases):
     return alias if alias == name else f'{alias} · {name}'
 
 
-def network_graph(project, selected, show_zero, font_px):
+def network_graph(project, selected, show_zero, font_px, *, direction='LR', canvas='Compact', show_flow_labels=True):
+    if direction not in ('LR', 'TB') or canvas not in ('Compact', 'Expanded'):
+        raise ValueError('Invalid network layout setting.')
+    if type(font_px) is not int or not 10 <= font_px <= 32:
+        raise ValueError('Network font size must be an integer from 10 to 32.')
     pa, va = workspace_labels(project)
     selected = set(selected)
-    dot = Digraph(graph_attr={'rankdir':'LR','bgcolor':'transparent','size':'8,4','ranksep':'0.65','nodesep':'0.4','pad':'0.15'},
+    dot = Digraph(graph_attr={'rankdir':direction,'bgcolor':'transparent','ranksep':'0.65' if canvas=='Compact' else '1.0','nodesep':'0.4' if canvas=='Compact' else '0.65','pad':'0.15'},
                   node_attr={'shape':'box','style':'rounded','fontsize':str(font_px),'margin':'0.12,0.08'},
                   edge_attr={'fontsize':str(max(12,font_px-2))})
     connected = set()
@@ -55,11 +62,50 @@ def network_graph(project, selected, show_zero, font_px):
             lines = [pa[p.id]]
             if p.name != pa[p.id]:
                 lines.extend(wrap(p.name, width=28) or [''])
-            dot.node(p.id, label=escape('\n'.join(lines)))
+            dot.node(p.id, label=nohtml(r'\n'.join(str(escape(line)) for line in lines)))
     for v in project.variables:
         if (v.role==VariableRole.FLOW and v.source_process_id in selected and v.target_process_id in selected
                 and (show_zero or v.status!=VariableStatus.STRUCTURAL_ZERO)):
             connected.update((v.source_process_id,v.target_process_id))
-            dot.edge(v.source_process_id,v.target_process_id,label=escape(va[v.id]),style='dashed' if v.status!=VariableStatus.LATENT else 'solid')
+            dot.edge(v.source_process_id,v.target_process_id,label=escape(va[v.id]) if show_flow_labels else '',style='dashed' if v.status!=VariableStatus.LATENT else 'solid')
     isolated = tuple(p.id for p in project.processes if p.id in selected and p.id not in connected)
     return dot, isolated
+
+
+def render_network_image(dot, image_format):
+    """Render an application-generated DOT graph on explicit request only."""
+    if image_format not in ('svg', 'png'):
+        raise ValueError('Choose SVG or PNG.')
+    source = dot.source.encode('utf-8')
+    if len(source) > 150_000 or len(dot.body) > 400:
+        raise ValueError('Select a smaller subset of processes for image export.')
+    # The renderer accepts only our generated graph; no shell or arbitrary flags.
+    args = ['dot', '-T' + image_format, '-Gbgcolor=white']
+    if image_format == 'png':
+        args.append('-Gdpi=144')
+    try:
+        result = subprocess.run(args, input=source, capture_output=True, check=True, timeout=15)
+    except FileNotFoundError as exc:
+        raise RuntimeError('Graphviz is not installed. Download DOT or install Graphviz.') from exc
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        raise RuntimeError('Image rendering failed or timed out. Select fewer processes or use DOT.') from exc
+    if not result.stdout or len(result.stdout) > 20_000_000:
+        raise RuntimeError('Image is empty or too large. Select fewer processes or use DOT.')
+    return result.stdout
+
+
+def network_viewport(svg, zoom=100, height=520):
+    """Render natural-size SVG inside a scrollable viewport, never fit to width."""
+    if type(zoom) is not int or not 50 <= zoom <= 200:
+        raise ValueError('Invalid network zoom.')
+    if height not in (520, 760):
+        raise ValueError('Invalid viewport height.')
+    root = ET.fromstring(svg)
+    width = float(root.attrib['width'].removesuffix('pt')) * 96 / 72
+    if not 0 < width <= 100000:
+        raise ValueError('Invalid SVG width.')
+    encoded = base64.b64encode(svg).decode('ascii')
+    return (f'<div style="width:100%;height:{height-10}px;overflow:auto;border:1px solid #ddd;background:white">'
+            f'<img alt="Material system network" src="data:image/svg+xml;base64,{encoded}" '
+            f'style="display:block;width:{width*zoom/100:.1f}px;max-width:none;height:auto">'
+            '</div>')

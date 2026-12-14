@@ -28,3 +28,25 @@ def network_links(idata, ids, snapshot):
         if value>0:
             links.append((ix[f['source']],ix[f['target']],float(value),f['id']))
     return [p['name'] for p in nodes],links,[p['id'] for p in nodes]
+
+
+def interval_overview(idata, ids, selected, probability=.95):
+    """Empirical shortest posterior intervals; no current-project assumptions.
+
+    For skewed posteriors the mean may be outside the shortest interval.
+    Draws are pooled across chains; diagnostics must be inspected separately.
+    """
+    ids=tuple(ids); selected=tuple(selected)
+    if not 0 < probability < 1 or not selected or len(set(selected))!=len(selected) or not set(selected)<=set(ids):
+        raise ValueError('Select unique saved quantities and a valid interval probability.')
+    theta=theta_array(idata,ids)
+    result=[]
+    for vid in selected:
+        values=theta.sel(variable_id=vid).values.reshape(-1)
+        ordered=np.sort(values); count=len(ordered)
+        step=int(np.floor(probability*count))
+        if not 0 < step < count:
+            raise ValueError('Too few posterior draws for an empirical interval.')
+        start=int(np.argmin(ordered[step:]-ordered[:-step]))
+        result.append({'variable_id':vid,'mean':float(values.mean()),'lower':float(ordered[start]),'upper':float(ordered[start+step])})
+    return pd.DataFrame(result)

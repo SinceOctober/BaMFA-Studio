@@ -39,3 +39,30 @@ Use Python 3.11 and pinned dependencies. On Apple Silicon, use the local script'
 ### Display identifiers and disconnected processes
 
 The native workspace shows short aliases (P2, F1, etc.) for generated internal IDs. The Technical identifiers expander provides the original IDs used in archives and result exports. Aliases are presentation-only and may change after a deletion; source identifiers in imported cases are preserved. Adding a process does not invent a flow. Select its source and destination under Add flow or stock change to connect it.
+
+## Inspect and save a completed inference
+
+During an explicitly requested run, the progress bar counts tuning and retained
+iterations for every chain. Preparing the sampler may take time before the first
+iteration. The estimated sampling time remaining is an extrapolation, not a
+completion guarantee. The worker time limit is a separate countdown. The bar
+reaches 100% only after the output project archive has been verified.
+
+After inference, the same page displays the latest result and a prominent
+**Download ALL results (.zip)** button. The ZIP contains `project.bamfa`, every
+saved run's numeric artifacts, selected-run standalone Sankey and interval charts
+when available, selected-run draws as compressed CSV when within the export
+limit, the current model network as DOT and SVG when Graphviz is available, and
+`README.md`. Individual downloads remain available. To resume, extract the ZIP,
+open `project.bamfa` using Project → Open selected project, and inspect Results
+history. Do not upload the outer ZIP. No new sampling is needed. Save before
+leaving a browser session; server session storage is not permanent.
+
+Network text size controls the actual Graphviz font. The SVG is displayed at its
+natural size in a scrollable viewport; the independent zoom setting changes the
+entire diagram's displayed size. SVG/PNG/DOT export remains available. Graphviz
+unavailability or a graph above the rendering safety limits triggers the
+fit-to-width fallback. The original aluminium example has a dedicated Sankey
+layout with short labels and full labels on hover. Other networks use automatic
+layout. Cyclic links can still cross. Sankey widths are posterior mean mass
+flows, not a depiction of stock accumulation or balance residuals.
