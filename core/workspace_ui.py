@@ -26,6 +26,20 @@ def display_preferences():
     return px
 
 
+def progress_display():
+    bar=st.progress(0,text='Preparing model')
+    timing=st.empty()
+    def report(state):
+        count,total=state['completed'],state['total']
+        stage=state['stage']
+        fraction=1. if stage=='Complete' else min(.99,count/total)
+        bar.progress(fraction,text=f'{stage} · {count}/{total} tuning and sampling iterations · {int(100*fraction)}%')
+        eta=state.get('estimated_sampling_remaining')
+        estimate=f'Estimated sampling remaining: ~{eta:.0f}s' if eta is not None else 'Sampling ETA not yet available' if stage in ('Preparing model','Sampling') else 'Archive verification' if stage!='Complete' else 'Verified archive ready'
+        timing.caption(f"Elapsed: {state['elapsed']:.0f}s · {estimate} · Worker limit remaining: {state['remaining_limit']:.0f}s")
+    return report
+
+
 def inference_page(p, archive, install, px=16):
     st.subheader('Bayesian inference')
     st.caption('Sampling is optional and starts only when you press Run inference. Validation does not sample.')
@@ -34,33 +48,34 @@ def inference_page(p, archive, install, px=16):
     except Exception as exc:
         st.error(f'Model is not ready for inference: {exc}'); return
     a,b=st.columns(2); a.metric('Latent quantities',len(plan.variable_ids)); b.metric('Enabled likelihood rows',len(plan.enabled_rows))
-    if not 1<=len(plan.variable_ids)<=inf.MAX_LATENT or not 1<=len(plan.enabled_rows)<=inf.MAX_ROWS:
-        st.warning(f'Interactive inference supports up to {inf.MAX_LATENT} latent quantities and {inf.MAX_ROWS} enabled likelihood rows (at least one of each). Larger research cases can still be imported, validated, edited and saved.'); return
-    st.info('One worker; five-minute execution limit. Save the project first. Progress is based on completed sampler iterations; estimated time may change. No automatic retry. Short runs are exploratory, not evidence of convergence.')
+    limits=inf.execution_limits()
+    st.caption('Execution mode: '+('Local research' if limits.research else 'Online / bounded preview'))
+    if not 1<=len(plan.variable_ids)<=limits.latent or not 1<=len(plan.enabled_rows)<=limits.rows:
+        st.warning(f'This mode supports up to {limits.latent} latent quantities and {limits.rows} enabled likelihood rows (at least one of each).'); return
+    if limits.research:
+        st.info('Local research mode: up to four workers, bounded by available CPUs. Save the project first. Memory and archive limits still apply. Short runs are exploratory, not evidence of convergence.')
+    else:
+        st.info('One worker; five-minute execution limit. Save the project first. Progress is based on completed sampler iterations; estimated time may change. No automatic retry. Short runs are exploratory, not evidence of convergence.')
     with st.form('inference-settings'):
         c1,c2=st.columns(2)
-        chains=c1.number_input('Chains',1,4,2,step=1)
-        tune=c2.number_input('Tuning iterations per chain',10,1000,250,step=10)
-        draws=c1.number_input('Retained draws per chain',10,1000,250,step=10)
+        chains=c1.number_input('Chains',1,limits.chains,2,step=1)
+        tune=c2.number_input('Tuning iterations per chain',10,limits.iterations,250,step=10)
+        draws=c1.number_input('Retained draws per chain',10,limits.iterations,250,step=10)
         target=c2.number_input('Target acceptance',.8,.99,.95,step=.01)
+        cores=1; metadata={}
+        if limits.research:
+            cores=c1.number_input('Parallel workers',1,limits.cores,1,step=1)
+            metadata={'worker_timeout_seconds':int(c2.number_input('Worker timeout (seconds)',300,limits.timeout,1800,step=300))}
+            st.caption('Parallel workers must not exceed chains. Estimated retained arrays are limited to 64 MiB; this is not a guarantee of available RAM.')
         with st.expander('Advanced settings'):
             seed=st.number_input('Random seed',0,2**32-2,2026,step=1)
             depth=st.number_input('Maximum tree depth',4,12,10,step=1)
         submitted=st.form_submit_button('Run inference',type='primary')
     failed=False
     if submitted:
-        config=SamplingConfig('sampling-'+uuid4().hex,chains=int(chains),draws_per_chain=int(draws),tune_per_chain=int(tune),seed=int(seed),target_accept=float(target),max_treedepth=int(depth),cores=1)
+        config=SamplingConfig('sampling-'+uuid4().hex,chains=int(chains),draws_per_chain=int(draws),tune_per_chain=int(tune),seed=int(seed),target_accept=float(target),max_treedepth=int(depth),cores=int(cores),metadata=metadata)
         try:
-            bar=st.progress(0,text='Preparing model')
-            timing=st.empty()
-            def report(state):
-                count,total=state['completed'],state['total']
-                stage=state['stage']
-                fraction=1. if stage=='Complete' else min(.99,count/total)
-                bar.progress(fraction,text=f'{stage} · {count}/{total} tuning and sampling iterations · {int(100*fraction)}%')
-                eta=state.get('estimated_sampling_remaining')
-                estimate=f'Estimated sampling remaining: ~{eta:.0f}s' if eta is not None else 'Sampling ETA not yet available' if stage in ('Preparing model','Sampling') else 'Archive verification' if stage!='Complete' else 'Verified archive ready'
-                timing.caption(f"Elapsed: {state['elapsed']:.0f}s · {estimate} · Worker limit remaining: {state['remaining_limit']:.0f}s")
+            report=progress_display()
             updated=inf.run_isolated(p,config,archive,progress=report)
             install(updated.project,updated)
             p,archive=updated.project,updated

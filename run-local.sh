@@ -14,13 +14,14 @@ if [[ "$(uname -s)" == Darwin && "${BAMFA_PYTENSOR_NATIVE:-0}" != 1 ]]; then
     echo 'Set BAMFA_PYTENSOR_NATIVE=1 to use your own PyTensor configuration.' >&2
 fi
 case "${1:-app}" in
-    app) exec "$PY" -m streamlit run app.py --server.address 127.0.0.1 ;;
+    research) export BAMFA_EXECUTION_MODE=local-research; exec "$PY" -m streamlit run app.py --server.address 127.0.0.1 ;;
+    app) export BAMFA_EXECUTION_MODE=online; exec "$PY" -m streamlit run app.py --server.address 127.0.0.1 ;;
     legacy) exec "$PY" -m streamlit run legacy_app.py --server.address 127.0.0.1 ;;
     test)
-        export BAMFA_REQUIRE_PYMC=1 BAMFA_RUN_SAMPLER_SMOKE=0
+        export BAMFA_EXECUTION_MODE=online BAMFA_REQUIRE_PYMC=1 BAMFA_RUN_SAMPLER_SMOKE=0
         "$PY" -m pip check
         "$PY" -m unittest discover -s tests -v -f
         "$PY" checks.py --ui
         ;;
-    *) echo 'Usage: bash run-local.sh [app|legacy|test]' >&2; exit 2 ;;
+    *) echo 'Usage: bash run-local.sh [app|research|legacy|test]' >&2; exit 2 ;;
 esac

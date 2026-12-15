@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import time
+from threading import Lock
 
 import numpy as np
 import pandas as pd
@@ -17,6 +18,7 @@ import xarray as xr
 from scipy.stats import truncnorm
 
 from .compiler import compile_model
+from .execution_policy import execution_limits, worker_timeout, estimated_array_bytes, LOCAL_ARRAY_BUDGET
 from .fingerprint import model_fingerprint
 from .project_archive import build_project_archive, load_project_archive, extract_result_bundles
 from .schema import SamplingConfig, to_primitive, VariableRole, VariableStatus
@@ -26,18 +28,24 @@ from .results._compat import group_dataset, group_names, build_inference_data
 MAX_LATENT = 80
 MAX_ROWS = 300
 TIMEOUT_SECONDS = 300
+_JOB_LOCK = Lock()
 
 
 def check_run(project, config):
+    limits = execution_limits()
     plan = compile_model(project)
-    if not 1 <= len(plan.variable_ids) <= MAX_LATENT or not 1 <= len(plan.enabled_rows) <= MAX_ROWS:
-        raise ValueError(f'Interactive inference requires 1–{MAX_LATENT} latent quantities and 1–{MAX_ROWS} enabled likelihood rows. Larger cases remain available for editing, validation and result inspection.')
-    for name, low, high in [('chains',1,4),('draws_per_chain',10,1000),('tune_per_chain',10,1000),('seed',0,2**32-2),('max_treedepth',4,12)]:
+    latent, rows = (limits.latent, limits.rows) if limits.research else (MAX_LATENT, MAX_ROWS)
+    if not 1 <= len(plan.variable_ids) <= latent or not 1 <= len(plan.enabled_rows) <= rows:
+        raise ValueError(f'Inference requires 1–{latent} latent quantities and 1–{rows} enabled likelihood rows in this execution mode.')
+    for name, low, high in [('chains',1,limits.chains),('draws_per_chain',10,limits.iterations),('tune_per_chain',10,limits.iterations),('seed',0,2**32-2),('max_treedepth',4,12)]:
         value=getattr(config,name)
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f'{name} must be an integer from {low} to {high}.')
-    if config.cores != 1 or config.backend != 'pymc' or config.sampler != 'nuts' or not .8 <= config.target_accept <= .99:
-        raise ValueError('Interactive inference requires one worker, PyMC NUTS and target acceptance 0.8–0.99.')
+    if type(config.cores) is not int or not 1 <= config.cores <= min(config.chains, limits.cores) or config.backend != 'pymc' or config.sampler != 'nuts' or not .8 <= config.target_accept <= .99:
+        raise ValueError(f'Inference requires 1–{limits.cores} workers (no more than chains), PyMC NUTS and target acceptance 0.8–0.99.')
+    worker_timeout(config, limits)
+    if limits.research and estimated_array_bytes(plan,config)>LOCAL_ARRAY_BUDGET:
+        raise ValueError('Estimated retained numeric arrays exceed the 64 MiB local planning budget. Reduce chains or retained draws; archive limits still apply.')
     return plan
 
 
@@ -131,8 +139,20 @@ def load_run(project, archive, run_id):
 
 
 def run_isolated(project,config,previous=None, *, progress=None):
-    """Single explicitly triggered worker, timeout including compilation and export."""
+    """One active job per application process, including concurrent sessions."""
+    if not _JOB_LOCK.acquire(blocking=False):
+        raise RuntimeError('Another inference job is active on this application process. Try again after it completes.')
+    try:
+        return _run_isolated(project,config,previous,progress=progress)
+    finally:
+        _JOB_LOCK.release()
+
+
+def _run_isolated(project,config,previous=None, *, progress=None):
+    """One explicitly triggered isolated job, with bounded parallel chains."""
     check_run(project,config)
+    limits = execution_limits()
+    timeout = worker_timeout(config, limits) if limits.research else TIMEOUT_SECONDS
     from .editor import save_edited_project
     with TemporaryDirectory(prefix='bamfa-worker-') as tmp:
         root=Path(tmp); inp=root/'input.bamfa'; out=root/'output.bamfa'; settings=root/'settings.json'
@@ -146,17 +166,17 @@ def run_isolated(project,config,previous=None, *, progress=None):
         with subprocess.Popen(command,cwd=Path(__file__).resolve().parents[1],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env,start_new_session=os.name=='posix') as child:
             try:
                 if progress is None:
-                    _,err=child.communicate(timeout=TIMEOUT_SECONDS)
+                    _,err=child.communicate(timeout=timeout)
                 else:
                     state={'stage':'Preparing model','completed':0,'total':config.chains*(config.tune_per_chain+config.draws_per_chain)}
                     while True:
                         elapsed=time.monotonic()-started
-                        if elapsed>=TIMEOUT_SECONDS: raise subprocess.TimeoutExpired(command,TIMEOUT_SECONDS)
+                        if elapsed>=timeout: raise subprocess.TimeoutExpired(command,timeout)
                         if progress_path.exists():
                             state=json.loads(progress_path.read_text(encoding='utf-8'))
-                        progress(dict(state,elapsed=elapsed,remaining_limit=max(0,TIMEOUT_SECONDS-elapsed)))
+                        progress(dict(state,elapsed=elapsed,remaining_limit=max(0,timeout-elapsed)))
                         try:
-                            _,err=child.communicate(timeout=min(.5,TIMEOUT_SECONDS-elapsed)); break
+                            _,err=child.communicate(timeout=min(.5,timeout-elapsed)); break
                         except subprocess.TimeoutExpired:
                             continue
             except BaseException as exc:
@@ -167,12 +187,12 @@ def run_isolated(project,config,previous=None, *, progress=None):
                     pass
                 child.communicate()
                 if not isinstance(exc,subprocess.TimeoutExpired): raise
-                raise RuntimeError('Inference exceeded the five-minute interactive limit. Reduce model size or sampling settings.') from exc
+                raise RuntimeError(f'Inference exceeded the {timeout}-second local limit. Reduce settings or increase the local timeout.' if limits.research else 'Inference exceeded the five-minute interactive limit. Reduce model size or sampling settings.') from exc
             if child.returncode: raise RuntimeError('Inference failed: '+'\n'.join(err.splitlines()[-8:]))
         result=load_project_archive(out.read_bytes())
         if progress is not None:
             elapsed=time.monotonic()-started
-            progress({'stage':'Complete','completed':config.chains*(config.tune_per_chain+config.draws_per_chain),'total':config.chains*(config.tune_per_chain+config.draws_per_chain),'elapsed':elapsed,'remaining_limit':max(0,TIMEOUT_SECONDS-elapsed)})
+            progress({'stage':'Complete','completed':config.chains*(config.tune_per_chain+config.draws_per_chain),'total':config.chains*(config.tune_per_chain+config.draws_per_chain),'elapsed':elapsed,'remaining_limit':max(0,timeout-elapsed)})
         return result
 
 
