@@ -8,6 +8,7 @@ import streamlit as st
 
 from core import editor as ed
 from core.demo_project import aluminium_demo
+from core.batch_ui import batch_workspace
 from core import schema as s
 from core.fingerprint import refresh_result_status
 from core.migration import open_project_file
@@ -222,6 +223,10 @@ elif page=='Material system':
 elif page=='Data & priors':
     st.subheader('Data and uncertainty')
     st.caption('Prior scale is a standard deviation, not variance. A measured zero is not a structural zero. Explicit edits do not silently re-resolve imported prior/noise rules.')
+    def commit_batch(candidate):
+        install(candidate, st.session_state.v2_archive)
+        st.rerun()
+    batch_workspace(p, rev, commit_batch)
     latent=[v.id for v in p.variables if v.status==s.VariableStatus.LATENT]
     st.dataframe(pd.DataFrame([{'Variable':vlabel(id),'Distribution':priors[id].distribution if id in priors else 'Unspecified','Location':priors[id].location if id in priors else None,'SD':priors[id].scale if id in priors else None} for id in latent]),hide_index=True,use_container_width=True)
     if latent:

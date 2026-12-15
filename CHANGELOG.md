@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.1 - Pending release
+## v0.4.1 - 2026-12-14
 
 - Added an original synthetic aluminium cycle with 10 processes and 20 flows.
 - Added posterior mean and empirical 95% HDI overview, with CSV and HTML exports.
