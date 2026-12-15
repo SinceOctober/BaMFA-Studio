@@ -119,5 +119,5 @@ class InferenceWorkspaceTests(unittest.TestCase):
         loaded=load_project_archive((Path(__file__).parents[1]/'examples'/'Starter-v0.4.bamfa').read_bytes())
         self.assertEqual(loaded.manifest['app_version'], VERSION)
         self.assertFalse(loaded.project.result_manifests)
-        self.assertTrue(VERSION.startswith('0.4.'))
+        self.assertEqual(VERSION,'0.5.0')
         self.assertEqual(len(inf.compile_model(loaded.project).variable_ids),1)

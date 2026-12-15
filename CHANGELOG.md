@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0 - 2026-12-15
+
+- Added transactional batch editing of existing priors, observations and fixed observation SDs, with validated CSV round trips.
+- Added an explicit local research execution policy with bounded parallel workers, configurable timeout and a retained-array planning budget.
+- Preserved the existing online resource caps and added a per-process active-job guard.
+- Added up to five prior SD scenarios with frozen model snapshots, explicit runs, posterior interval and diagnostic comparisons, and complete scenario project export.
+- Preserved Schema v2, scientific model rules, previous projects and historical results.
+
 ## v0.4.1 - 2026-12-14
 
 - Added an original synthetic aluminium cycle with 10 processes and 20 flows.

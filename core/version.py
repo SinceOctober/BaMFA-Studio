@@ -1,2 +1,2 @@
 """Native workspace release version; legacy archive metadata remains separate."""
-VERSION = '0.4.1'
+VERSION = '0.5.0'
