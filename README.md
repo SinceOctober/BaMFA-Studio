@@ -1,6 +1,6 @@
 # BaMFA Studio
 
-A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project created and maintained by **Zongtai Shen**. It is being developed as a graphical companion to published BaMFA implementations and may be integrated with BaMFAHub after validation.
+A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio is an independent research software project. It is being developed as a graphical companion to published BaMFA implementations and may be integrated with BaMFAHub after validation.
 
 ## v0.4.1
 
