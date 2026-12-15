@@ -9,6 +9,7 @@ import streamlit as st
 from core import editor as ed
 from core.demo_project import aluminium_demo
 from core.batch_ui import batch_workspace
+from core.prior_comparison_ui import prior_comparison_page
 from core import schema as s
 from core.fingerprint import refresh_result_status
 from core.migration import open_project_file
@@ -86,7 +87,7 @@ with st.sidebar:
             install(aluminium_demo())
             st.session_state['workspace_page']='Material system'
             st.rerun()
-    page=st.radio('Page',['Project','Material system','Data & priors','Validation','Inference','Results history'],index=1,key='workspace_page',label_visibility='collapsed')
+    page=st.radio('Page',['Project','Material system','Data & priors','Validation','Inference','Results history','Prior comparison'],index=1,key='workspace_page',label_visibility='collapsed')
     st.divider()
     st.caption(p.name)
     st.caption(f'{p.profile_id} · {p.period} · {p.unit_system}')
@@ -311,5 +312,7 @@ elif page=='Validation':
 elif page=='Inference':
     inference_page(p,st.session_state.v2_archive,install,font_px)
 
+elif page=='Prior comparison':
+    prior_comparison_page(p)
 else:
     results_page(p,st.session_state.v2_archive,font_px)
