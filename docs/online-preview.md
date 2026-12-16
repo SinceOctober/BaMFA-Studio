@@ -1,6 +1,6 @@
 # Online preview and local research
 
-BaMFA Studio can be deployed on Streamlit Community Cloud. The app uses the same scientific model and project format locally and online. Version 0.4.1 retains the existing interactive limits in both environments: 80 latent quantities, 300 enabled rows, one worker, 1–4 chains, 10–1,000 tuning and retained draws per chain, and a five-minute worker timeout. These are per-run limits, not a guarantee of service-wide capacity. Larger local research runs are a separate development task. Do not remove limits just to run a larger case.
+BaMFA Studio can be deployed on Streamlit Community Cloud. The app uses the same scientific model and project format locally and online. Version 0.5.0 retains the existing interactive limits for online and normal local mode: 80 latent quantities, 300 enabled rows, one worker, 1–4 chains, 10–1,000 tuning and retained draws per chain, and a five-minute worker timeout. These are per-run limits, not a guarantee of service-wide capacity. One active job per application process is enforced. The explicit local research launcher has separate ceilings; see [D13A](d13a-local-research.md). Never set BAMFA_EXECUTION_MODE=local-research on public hosting.
 
 ## Deployment
 

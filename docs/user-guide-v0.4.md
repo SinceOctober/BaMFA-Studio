@@ -1,4 +1,4 @@
-# BaMFA Studio v0.4.0 — User guide
+# BaMFA Studio v0.5.0 — User guide
 
 ## Getting started
 
@@ -24,7 +24,7 @@ Project → Import a reference case accepts the original Aluminium TXT tables, t
 
 ### Inference
 
-Save the project first. Choose Inference, confirm the model size and enter chain count, tuning iterations, retained draws, target acceptance and optional advanced settings. Press Run inference only if desired. The interactive worker is limited to 80 latent variables and 300 enabled likelihood rows, one worker and five minutes. The page waits for completion; there is no background job queue or automatic retry. A failure or timeout preserves the previous model and results. Short exploratory runs do not establish convergence. Larger published cases are for import/validation within this release, not full interactive reproduction.
+Save the project first. Choose Inference, confirm the model size and enter chain count, tuning iterations, retained draws, target acceptance and optional advanced settings. Press Run inference only if desired. The online and normal local worker is limited to 80 latent variables and 300 enabled likelihood rows, one worker and five minutes. Use `bash run-local.sh research` for bounded local research inference; see [D13A](d13a-local-research.md). The page waits for completion; there is no background job queue or automatic retry. A failure or timeout preserves the previous model and results. Short exploratory runs do not establish convergence. Larger published cases may be admitted in local research mode subject to resource limits; full posterior reproduction is not established.
 
 ### Results and saving
 
@@ -34,7 +34,7 @@ A stale result refers to the earlier model fingerprint. It remains inspectable b
 
 ## Limits and troubleshooting
 
-Use Python 3.11 and pinned dependencies. On Apple Silicon, use the local script's process-local C++-disabled PyTensor mode if the system linker is incompatible. Do not edit scientific distributions or upgrade pinned packages to silence environment errors. The compatibility mode may be slower during actual sampling. See [release checks](d10-release.md). Mass-only BaMFA is supported; BaMEFA coupling, arbitrary expression editing and larger interactive jobs are later work.
+Use Python 3.11 and pinned dependencies. On Apple Silicon, use the local script's process-local C++-disabled PyTensor mode if the system linker is incompatible. Do not edit scientific distributions or upgrade pinned packages to silence environment errors. The compatibility mode may be slower during actual sampling. See [release checks](d10-release.md). Mass-only BaMFA is supported; BaMEFA coupling and arbitrary expression editing are outside the current scope.
 
 ### Display identifiers and disconnected processes
 
@@ -66,3 +66,7 @@ fit-to-width fallback. The original aluminium example has a dedicated Sankey
 layout with short labels and full labels on hover. Other networks use automatic
 layout. Cyclic links can still cross. Sankey widths are posterior mean mass
 flows, not a depiction of stock accumulation or balance residuals.
+
+## Batch editing and prior comparison
+
+Use [Batch editor](d12a-batch-editor.md) for validated changes to existing prior and observation parameters and CSV round trips. Use [Prior comparison](d13b-prior-comparison.md) for one to five frozen prior SD scenarios; run each explicitly and save the comparison ZIP. Each scenario can be reopened as an ordinary `.bamfa` project.
