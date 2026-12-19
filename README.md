@@ -6,7 +6,7 @@ A graphical interface for Bayesian material flow analysis (BaMFA). BaMFA Studio 
 [![Release](https://img.shields.io/github/v/release/SinceOctober/BaMFA-Studio)](https://github.com/SinceOctober/BaMFA-Studio/releases/latest)
 [![Licence](https://img.shields.io/github/license/SinceOctober/BaMFA-Studio)](LICENSE)
 
-**Created and maintained by Zongtai Shen.**
+Created and maintained by Zongtai Shen.
 
 ## Get started — v0.5.0
 
