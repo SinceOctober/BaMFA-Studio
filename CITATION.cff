@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use BaMFA Studio in your research, please cite this software and the relevant methodological publications."
+title: BaMFA Studio
+type: software
+authors:
+  - family-names: Shen
+    given-names: Zongtai
+version: 0.5.0
+date-released: 2026-12-16
+repository-code: https://github.com/SinceOctober/BaMFA-Studio
+url: https://bamfa-studio.streamlit.app/
+license: MIT
